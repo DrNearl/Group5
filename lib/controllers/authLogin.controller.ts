@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isDisallowedDefaultPassword, verifyPassword } from "@/lib/password";
+import { createStaffSessionToken, staffSessionCookieOptions, STAFF_SESSION_COOKIE } from "@/lib/auth-session";
 
 export async function handleAuthLogin(req: NextRequest) {
   try {
@@ -90,12 +91,11 @@ export async function handleAuthLogin(req: NextRequest) {
     });
 
     // Thiết lập cookie xác thực
-    response.cookies.set("vlu_user_session", JSON.stringify(userData), {
-      httpOnly: false,
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 60 * 60 * 24 * 7, // 7 ngày
-      path: "/",
-    });
+    response.cookies.set(
+      STAFF_SESSION_COOKIE,
+      createStaffSessionToken(user.id),
+      staffSessionCookieOptions()
+    );
 
     return response;
   } catch (error: any) {

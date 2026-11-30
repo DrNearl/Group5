@@ -33,25 +33,14 @@ interface SavedQrCard {
 }
 
 interface StudentBulkImportModalProps {
-  userId?: string;
-  userEmail?: string;
-  username?: string;
   onClose: () => void;
   onImported: () => void;
 }
 
 export default function StudentBulkImportModal({
-  userId,
-  userEmail,
-  username,
   onClose,
   onImported,
 }: StudentBulkImportModalProps) {
-  const staffHeaders: Record<string, string> = {
-    ...(userId ? { "x-vlu-user-id": userId } : {}),
-    ...(userEmail ? { "x-vlu-user-email": userEmail } : {}),
-    ...(username ? { "x-vlu-username": username } : {}),
-  };
   const [step, setStep] = useState<"UPLOAD" | "PREVIEW" | "DONE">("UPLOAD");
   const [parsing, setParsing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -103,7 +92,6 @@ export default function StudentBulkImportModal({
 
       const res = await fetch(getAssetPath("/api/students/import"), {
         method: "POST",
-        headers: staffHeaders,
         body: formData,
       });
       const data = await res.json();
@@ -140,10 +128,7 @@ export default function StudentBulkImportModal({
     try {
       const saveRes = await fetch(getAssetPath("/api/students/import"), {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...staffHeaders,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "save", students: previewList }),
       });
       const saveData = await saveRes.json();
@@ -170,10 +155,7 @@ export default function StudentBulkImportModal({
         if (autoSendEmail) {
           const qrRes = await fetch(getAssetPath("/api/students/qr"), {
             method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...staffHeaders,
-            },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               studentId: sv.id,
               action: "SEND_EMAIL",
@@ -202,7 +184,7 @@ export default function StudentBulkImportModal({
         } else {
           const qrRes = await fetch(
             getAssetPath(`/api/students/qr?studentId=${encodeURIComponent(sv.id)}&ttlDays=${ttlDays}`),
-            { headers: staffHeaders }
+            { credentials: "same-origin" }
           );
           const qrData = await qrRes.json();
           if (qrData.success) {

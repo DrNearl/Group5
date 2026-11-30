@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { getAssetPath } from "@/lib/asset-path";
 
 export type UserRole = "ADMIN" | "LECTURER";
 
@@ -31,32 +32,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const router = useRouter();
 
-  // Khôi phục phiên đăng nhập từ localStorage khi khởi động
+  // localStorage is only a UI cache; the signed HttpOnly cookie is authoritative.
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem("vlu_auth_user");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed && (parsed.role === "ADMIN" || parsed.role === "LECTURER")) {
-          setUser(parsed);
+    let active = true;
+
+    const restoreSession = async () => {
+      try {
+        const response = await fetch(getAssetPath("/api/auth/me"), {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        const data = await response.json().catch(() => null);
+        if (!active) return;
+
+        if (
+          response.ok &&
+          data?.success &&
+          (data.user?.role === "ADMIN" || data.user?.role === "LECTURER")
+        ) {
+          setUser(data.user);
+          localStorage.setItem("vlu_auth_user", JSON.stringify(data.user));
         } else {
-          // Xóa session sinh viên cũ để tránh lỗi tương thích
-          localStorage.removeItem("vlu_auth_user");
           setUser(null);
+          localStorage.removeItem("vlu_auth_user");
         }
+      } catch {
+        if (!active) return;
+        setUser(null);
+        localStorage.removeItem("vlu_auth_user");
+      } finally {
+        if (active) setIsLoading(false);
       }
-    } catch (e) {
-      console.error("Lỗi đọc session lưu trữ:", e);
-    } finally {
-      setIsLoading(false);
-    }
+    };
+
+    void restoreSession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const login = async (identifier: string, password: string) => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await fetch(getAssetPath("/api/auth/login"), {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier: identifier.trim(), password }),
       });
@@ -78,7 +98,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch(getAssetPath("/api/auth/logout"), {
+        method: "POST",
+        credentials: "same-origin",
+      });
     } catch (e) {
     } finally {
       setUser(null);

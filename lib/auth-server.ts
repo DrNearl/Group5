@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import prisma from "@/lib/prisma";
+import { STAFF_SESSION_COOKIE, verifyStaffSessionToken } from "@/lib/auth-session";
 
 export interface AuthorizedUser {
   id: string;
@@ -7,48 +8,20 @@ export interface AuthorizedUser {
   fullName: string;
   email: string;
   role: string;
+  phone: string | null;
 }
 
 /**
  * Xác thực quyền Admin hoặc Giảng viên trên Backend API.
- * Kiểm tra cookie phiên đăng nhập và đối chiếu trực tiếp với bảng User trong CSDL
- * để chống giả mạo cookie từ trình duyệt.
+ * Xác minh chữ ký cookie phiên, sau đó nạp trạng thái và quyền hiện tại từ CSDL.
  */
 export async function requireStaffAuth(req: NextRequest): Promise<
   | { authorized: true; user: AuthorizedUser }
   | { authorized: false; status: number; message: string }
 > {
   try {
-    let userId: string | null = null;
-    let sessionUsername: string | null = null;
-    let sessionEmail: string | null = null;
-    const rawCookie = req.cookies.get("vlu_user_session")?.value;
-
-    if (rawCookie) {
-      try {
-        const parsed = JSON.parse(decodeURIComponent(rawCookie));
-        if (parsed?.id) userId = String(parsed.id).trim();
-        if (parsed?.username) sessionUsername = String(parsed.username).trim().toLowerCase();
-        if (parsed?.email) sessionEmail = String(parsed.email).trim().toLowerCase();
-      } catch {
-        // Bỏ qua nếu cookie lỗi định dạng để kiểm tra tiếp header
-      }
-    }
-
-    if (!userId) {
-      const headerId = req.headers.get("x-vlu-user-id");
-      if (headerId) userId = headerId.trim();
-    }
-    if (!sessionUsername) {
-      const headerUsername = req.headers.get("x-vlu-username");
-      if (headerUsername) sessionUsername = headerUsername.trim().toLowerCase();
-    }
-    if (!sessionEmail) {
-      const headerEmail = req.headers.get("x-vlu-user-email");
-      if (headerEmail) sessionEmail = headerEmail.trim().toLowerCase();
-    }
-
-    if (!userId && !sessionUsername && !sessionEmail) {
+    const session = verifyStaffSessionToken(req.cookies.get(STAFF_SESSION_COOKIE)?.value);
+    if (!session) {
       return {
         authorized: false,
         status: 401,
@@ -61,25 +34,15 @@ export async function requireStaffAuth(req: NextRequest): Promise<
       username: true,
       fullName: true,
       email: true,
+      phone: true,
       role: true,
       isActive: true,
     };
 
-    let dbUser = userId
-      ? await prisma.user.findUnique({ where: { id: userId }, select: selectFields })
-      : null;
-
-    // Fallback theo username/email trong trường hợp DB vừa reset/seed lại làm đổi UUID của session cũ
-    if (!dbUser && (sessionUsername || sessionEmail)) {
-      const orFilters: Array<{ username?: string; email?: string }> = [];
-      if (sessionUsername) orFilters.push({ username: sessionUsername });
-      if (sessionEmail) orFilters.push({ email: sessionEmail });
-
-      dbUser = await prisma.user.findFirst({
-        where: { OR: orFilters },
-        select: selectFields,
-      });
-    }
+    const dbUser = await prisma.user.findUnique({
+      where: { id: session.userId },
+      select: selectFields,
+    });
 
     if (!dbUser || !dbUser.isActive) {
       return {
@@ -105,6 +68,7 @@ export async function requireStaffAuth(req: NextRequest): Promise<
         fullName: dbUser.fullName,
         email: dbUser.email,
         role: dbUser.role,
+        phone: dbUser.phone,
       },
     };
   } catch (error: any) {

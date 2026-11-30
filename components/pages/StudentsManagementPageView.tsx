@@ -19,7 +19,6 @@ import {
   FileSpreadsheet,
   ChevronDown,
 } from "lucide-react";
-import { useAuth } from "@/lib/auth-context";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { parseVluStudentInfo, extractCohort } from "@/lib/vlu-student-helper";
 import { getAssetPath } from "@/lib/asset-path";
@@ -262,7 +261,6 @@ function ModalPortal({ children }: { children: React.ReactNode }) {
 }
 
 function StudentsManagementContent() {
-  const { user } = useAuth();
   const { t } = useLanguage();
   const [students, setStudents] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -435,12 +433,7 @@ function StudentsManagementContent() {
     try {
       const res = await fetch(getAssetPath("/api/students"), {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(user?.id ? { "x-vlu-user-id": user.id } : {}),
-          ...(user?.email ? { "x-vlu-user-email": user.email } : {}),
-          ...(user?.username ? { "x-vlu-username": user.username } : {}),
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           studentCode,
           fullName,
@@ -846,9 +839,6 @@ function StudentsManagementContent() {
           <ModalPortal>
             <StudentQrModal
               student={qrStudent}
-              userId={user?.id}
-              userEmail={user?.email}
-              username={user?.username}
               onClose={() => setQrStudent(null)}
               onUpdated={loadStudents}
             />
@@ -858,9 +848,6 @@ function StudentsManagementContent() {
         {showImportModal && (
           <ModalPortal>
             <StudentBulkImportModal
-              userId={user?.id}
-              userEmail={user?.email}
-              username={user?.username}
               onClose={() => setShowImportModal(false)}
               onImported={loadStudents}
             />

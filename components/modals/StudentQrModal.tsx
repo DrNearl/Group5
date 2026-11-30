@@ -6,18 +6,12 @@ import { getAssetPath } from "@/lib/asset-path";
 
 interface StudentQrModalProps {
   student: any;
-  userId?: string;
-  userEmail?: string;
-  username?: string;
   onClose: () => void;
   onUpdated: () => void;
 }
 
 export default function StudentQrModal({
   student,
-  userId,
-  userEmail,
-  username,
   onClose,
   onUpdated,
 }: StudentQrModalProps) {
@@ -30,24 +24,13 @@ export default function StudentQrModal({
   const [busyAction, setBusyAction] = useState<"SEND_EMAIL" | "REISSUE" | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const staffHeaders: Record<string, string> = {
-    ...(userId ? { "x-vlu-user-id": userId } : {}),
-    ...(userEmail ? { "x-vlu-user-email": userEmail } : {}),
-    ...(username ? { "x-vlu-username": username } : {}),
-  };
-
-  const authHeaders: Record<string, string> = {
-    "Content-Type": "application/json",
-    ...staffHeaders,
-  };
-
   const loadQrPreview = async (days: number) => {
     setLoading(true);
     setFeedback(null);
     try {
       const res = await fetch(
         getAssetPath(`/api/students/qr?studentId=${encodeURIComponent(student.id)}&ttlDays=${days}`),
-        { headers: staffHeaders }
+        { credentials: "same-origin" }
       );
       const data = await res.json();
       if (data.success) {
@@ -87,7 +70,7 @@ export default function StudentQrModal({
     try {
       const res = await fetch(getAssetPath("/api/students/qr"), {
         method: "POST",
-        headers: authHeaders,
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           studentId: student.id,
           action,
