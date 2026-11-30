@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hashPassword } from "@/lib/password";
+import { getNewPasswordError, hashPassword } from "@/lib/password";
 import { recordAuditLog } from "@/lib/audit";
 
 export async function handleAuthSignup(req: NextRequest) {
@@ -22,8 +22,9 @@ export async function handleAuthSignup(req: NextRequest) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 190) {
       return NextResponse.json({ success: false, message: "Vui lòng nhập email hợp lệ." }, { status: 400 });
     }
-    if (password.length < 6 || password.length > 128) {
-      return NextResponse.json({ success: false, message: "Mật khẩu cần có từ 6 đến 128 ký tự." }, { status: 400 });
+    const passwordError = getNewPasswordError(password);
+    if (passwordError) {
+      return NextResponse.json({ success: false, message: passwordError }, { status: 400 });
     }
 
     const existingUser = await prisma.user.findFirst({

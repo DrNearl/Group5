@@ -35,6 +35,14 @@ Create a `.env` file in the project root. Set `DATABASE_URL` to match your local
 DATABASE_URL="postgresql://coder@localhost:5432/fitlab_db?schema=public"
 ```
 
+Set `JWT_SECRET` and `QR_JWT_SECRET` to **different** random values, each at least 32 characters. Generate a value with Node.js by running this command twice and using a different result for each variable:
+
+```bash
+node -p "require('crypto').randomBytes(32).toString('hex')"
+```
+
+The server refuses to start if either secret is missing, too short, duplicated, or still set to a sample value. Do not commit `.env` or share its contents.
+
 ## Install dependencies
 
 From the project root, install the dependencies:
@@ -52,7 +60,9 @@ npm run prisma:push
 npm run prisma:seed
 ```
 
-The seed script creates initial application data for local development. Review `prisma/seed.ts` for the current seed contents before using them in a shared or production database.
+Before seeding, set `INITIAL_ADMIN_USERNAME`, `INITIAL_ADMIN_FULL_NAME`, `INITIAL_ADMIN_EMAIL`, and a unique `INITIAL_ADMIN_PASSWORD` of at least 6 characters in `.env`. The seed script creates that admin instead of a default `admin/admin` account.
+
+**Warning:** `prisma:seed` clears existing application records before loading sample data. Use it only on a database you are prepared to reset; do not run it against a database whose data you need to keep.
 
 ## Run the development server
 

@@ -13,7 +13,31 @@ function hashPassword(password: string) {
 
 const prisma = new PrismaClient();
 
+function getInitialAdminConfig() {
+  const username = process.env.INITIAL_ADMIN_USERNAME?.trim() || "";
+  const fullName = process.env.INITIAL_ADMIN_FULL_NAME?.trim() || "";
+  const email = process.env.INITIAL_ADMIN_EMAIL?.trim().toLowerCase() || "";
+  const password = process.env.INITIAL_ADMIN_PASSWORD || "";
+  const commonPasswords = new Set(["admin", "admin123", "123456", "12345678", "password", "password123"]);
+
+  if (!username || !fullName || !email || !password) {
+    throw new Error(
+      "[SEED CONFIG] Set INITIAL_ADMIN_USERNAME, INITIAL_ADMIN_FULL_NAME, INITIAL_ADMIN_EMAIL, and INITIAL_ADMIN_PASSWORD in .env before running the seed."
+    );
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw new Error("[SEED CONFIG] INITIAL_ADMIN_EMAIL must be a valid email address.");
+  }
+  if (password.trim().length < 6 || password.length > 128 || commonPasswords.has(password.trim().toLowerCase())) {
+    throw new Error("[SEED CONFIG] INITIAL_ADMIN_PASSWORD must be at least 6 characters and must not be a common default password.");
+  }
+
+  return { username, fullName, email, password };
+}
+
 async function main() {
+  // Validate bootstrap credentials before the destructive reset below.
+  const initialAdmin = getInitialAdminConfig();
   console.log("🚀 Bắt đầu nạp dữ liệu thực tế cho Khoa CNTT - Đại học Văn Lang vào PostgreSQL...");
 
   // 1. Dọn dẹp dữ liệu cũ theo thứ tự ràng buộc khóa ngoại
@@ -28,34 +52,19 @@ async function main() {
 
   console.log("🧹 Đã làm sạch cơ sở dữ liệu PostgreSQL.");
 
-  // 2. TÀI KHOẢN ĐĂNG NHẬP
-  // 2.1 Tài khoản Quản trị viên hệ thống (Admin)
+  // 2. Tạo admin đầu tiên bằng thông tin cấu hình riêng của môi trường.
   await prisma.user.create({
     data: {
-      username: "admin",
-      fullName: "Quản trị viên Hệ thống (Admin)",
-      email: "admin@vlu.edu.vn",
-      passwordHash: hashPassword("admin"),
-      phone: "0909999999",
+      username: initialAdmin.username,
+      fullName: initialAdmin.fullName,
+      email: initialAdmin.email,
+      passwordHash: hashPassword(initialAdmin.password),
       role: "ADMIN",
       isActive: true,
     },
   });
 
-  // 2.2 Tài khoản Giảng viên / Cán bộ quản lý ca trực thực tế
-  await prisma.user.create({
-    data: {
-      username: "gv.khoacntt",
-      fullName: "ThS. Nguyễn Văn A",
-      email: "nguyenvana@vanlanguni.vn",
-      passwordHash: hashPassword("123456"),
-      phone: "0981234567",
-      role: "LECTURER",
-      isActive: true,
-    },
-  });
-
-  console.log(`✅ Đã tạo tài khoản quản trị hệ thống và tài khoản Giảng viên mẫu (gv.khoacntt / 123456).`);
+  console.log("✅ Đã tạo tài khoản Admin theo thông tin INITIAL_ADMIN_* trong .env.");
 
   // 3. TẠO DANH SÁCH SINH VIÊN TRỰC LAB (THEO DANH SÁCH THỰC TẾ)
   // Sinh viên 1: Nguyễn Thiện Đức

@@ -20,30 +20,11 @@ interface AuthContextType {
   role: UserRole | null;
   isLoading: boolean;
   login: (identifier: string, password: string) => Promise<{ success: boolean; message?: string }>;
-  quickLogin: (role: UserRole) => Promise<void>;
   logout: () => Promise<void>;
   hasRole: (allowedRoles: UserRole[]) => boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-// Các tài khoản demo tạo sẵn để người dùng test nhanh chuyển đổi quyền
-type DemoAccount = { identifier: string; label: string; subLabel: string; role: UserRole };
-
-export const DEMO_ACCOUNTS: Partial<Record<UserRole, DemoAccount>> = {
-  ADMIN: {
-    identifier: "chau.lth@vlu.edu.vn",
-    label: "Quản trị viên (Admin)",
-    subLabel: "ThS. Lý Thị Huyền Châu (chau.lth)",
-    role: "ADMIN" as UserRole,
-  },
-  LECTURER: {
-    identifier: "minhanh.gv@vlu.edu.vn",
-    label: "Giảng viên",
-    subLabel: "ThS. Nguyễn Minh Anh (minhanh.gv)",
-    role: "LECTURER",
-  },
-};
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -95,16 +76,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const quickLogin = async (targetRole: UserRole) => {
-    const demo = DEMO_ACCOUNTS[targetRole];
-    if (demo) {
-      const res = await login(demo.identifier, "123456");
-      if (res.success) {
-        router.push("/");
-      }
-    }
-  };
-
   const logout = async () => {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
@@ -131,7 +102,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: user ? user.role : null,
         isLoading,
         login,
-        quickLogin,
         logout,
         hasRole,
       }}

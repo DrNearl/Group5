@@ -1,6 +1,6 @@
 import crypto from "crypto";
+import { getSecuritySecret } from "@/lib/server-config";
 
-const QR_SECRET = process.env.QR_JWT_SECRET || "vlu_lab_dynamic_qr_secret_key_2026";
 const DEFAULT_TTL_SECONDS = 30; // Chuẩn TOTP 30 giây bảo mật cao và đủ thời gian cho SV bấm xác nhận
 
 export interface QrTokenPayload {
@@ -30,7 +30,7 @@ export function generateQrSessionToken(
 
   const payloadBase64 = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const signature = crypto
-    .createHmac("sha256", QR_SECRET)
+    .createHmac("sha256", getSecuritySecret("QR_JWT_SECRET"))
     .update(payloadBase64)
     .digest("base64url");
 
@@ -61,7 +61,7 @@ export function verifyQrSessionToken(token: string): {
 
   // 1. Kiểm tra chữ ký HMAC
   const expectedSignature = crypto
-    .createHmac("sha256", QR_SECRET)
+    .createHmac("sha256", getSecuritySecret("QR_JWT_SECRET"))
     .update(payloadBase64)
     .digest("base64url");
 
@@ -104,11 +104,6 @@ export function verifyQrSessionToken(token: string): {
 // VLUQR:<studentCode>.<qrVersion>.<expEpochSec>.<hmac16>
 // =========================================================================
 
-const PERSONAL_QR_SECRET =
-  process.env.QR_JWT_SECRET ||
-  process.env.JWT_SECRET ||
-  "vlu_lab_personal_qr_hmac_secret_2026";
-
 export interface PersonalQrPayload {
   studentCode: string;
   qrVersion: number;
@@ -128,7 +123,7 @@ export function generatePersonalQrToken(
   const dataToSign = `${cleanCode}.${qrVersion}.${expSec}`;
 
   const signature = crypto
-    .createHmac("sha256", PERSONAL_QR_SECRET)
+    .createHmac("sha256", getSecuritySecret("JWT_SECRET"))
     .update(dataToSign)
     .digest("hex")
     .slice(0, 16);
@@ -169,7 +164,7 @@ export function verifyPersonalQrToken(qrText: string): {
   // 1. Kiểm tra chữ ký số HMAC chống tự tạo mã giả
   const dataToSign = `${studentCode}.${qrVersion}.${expiresAtSec}`;
   const expectedSig = crypto
-    .createHmac("sha256", PERSONAL_QR_SECRET)
+    .createHmac("sha256", getSecuritySecret("JWT_SECRET"))
     .update(dataToSign)
     .digest("hex")
     .slice(0, 16);
