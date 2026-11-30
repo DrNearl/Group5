@@ -28,13 +28,36 @@ function normalizeHeaderKey(raw: string): string {
 }
 
 function isLikelyStudentCode(token: string): boolean {
-  const clean = token.trim();
+  const clean = String(token || "").trim().replace(/\s+/g, "").replace(/\.0$/, "");
   if (/^\d{7,14}$/.test(clean)) {
     // Tránh nhầm số điện thoại Việt Nam (10 số bắt đầu bằng 0) với MSSV
     if (clean.length === 10 && clean.startsWith("0")) return false;
     return true;
   }
   return /^[A-Za-z]{1,4}\d{5,12}$/.test(clean);
+}
+
+function normalizeStudentCode(raw: unknown): string {
+  return String(raw || "")
+    .trim()
+    .replace(/[\s._-]+/g, "")
+    .replace(/\.0$/, "");
+}
+
+function isExplicitStudentCode(token: string): boolean {
+  const clean = normalizeStudentCode(token);
+  if (/^\d{3,14}$/.test(clean)) {
+    return !(clean.length === 10 && clean.startsWith("0"));
+  }
+  return /^[A-Za-z]{1,4}\d{3,12}$/.test(clean);
+}
+
+function headerContains(header: string, aliases: string[]): boolean {
+  return aliases.some((alias) =>
+    header === alias ||
+    header.includes(alias) ||
+    alias.includes(header)
+  );
 }
 
 function parseExcelRows(buffer: Buffer): ParsedImportStudent[] {
@@ -51,10 +74,10 @@ function parseExcelRows(buffer: Buffer): ParsedImportStudent[] {
   for (let i = 0; i < Math.min(rows2D.length, 10); i++) {
     const cells = rows2D[i].map((c) => normalizeHeaderKey(String(c || "")));
     const hasCodeCol = cells.some((k) =>
-      ["mssv", "masv", "masinhvien", "studentcode", "ma", "code"].includes(k)
+      headerContains(k, ["mssv", "masv", "masinhvien", "studentcode", "ma", "code"])
     );
     const hasNameCol = cells.some((k) =>
-      ["hoten", "hovaten", "fullname", "tensinhvien", "ten", "name"].includes(k)
+      headerContains(k, ["hoten", "hovaten", "fullname", "tensinhvien", "name"])
     );
     if (hasCodeCol || hasNameCol) {
       headerRowIdx = i;
@@ -63,28 +86,29 @@ function parseExcelRows(buffer: Buffer): ParsedImportStudent[] {
   }
 
   const headers = rows2D[headerRowIdx].map((h) => normalizeHeaderKey(String(h || "")));
-  const findCol = (aliases: string[]) => headers.findIndex((h) => aliases.includes(h));
+  const findCol = (aliases: string[]) =>
+    headers.findIndex((h) => headerContains(h, aliases));
 
   const codeIdx = findCol(["mssv", "masv", "masinhvien", "studentcode", "code", "ma"]);
-  const fullNameIdx = findCol(["hoten", "hovaten", "fullname", "tensinhvien", "name"]);
+  const fullNameIdx = findCol(["hoten", "hovaten", "fullname", "tensinhvien", "hovatensinhvien", "name"]);
   const lastNameIdx = findCol(["ho", "holot", "hodem", "firstname"]);
   const firstNameIdx = findCol(["ten", "lastname"]);
-  const emailIdx = findCol(["email", "mail", "gmail"]);
-  const classIdx = findCol(["lop", "class", "classname", "malop", "khoa", "nhom"]);
-  const phoneIdx = findCol(["sdt", "dienthoai", "sodienthoai", "phone", "tel"]);
+  const emailIdx = findCol(["email", "mail", "gmail", "diachiemail"]);
+  const classIdx = findCol(["lop", "class", "classname", "malop", "lophoc", "tenlop", "nhom"]);
+  const phoneIdx = findCol(["sdt", "dienthoai", "sodienthoai", "phone", "tel", "mobiphone"]);
 
   const results: ParsedImportStudent[] = [];
   for (let r = headerRowIdx + 1; r < rows2D.length; r++) {
     const row = rows2D[r];
     if (!row || row.every((c) => !String(c || "").trim())) continue;
 
-    let studentCode = codeIdx >= 0 ? String(row[codeIdx] || "").trim() : "";
+    let studentCode = codeIdx >= 0 ? normalizeStudentCode(row[codeIdx]) : "";
     if (!studentCode) {
       // Quét fallback từng ô trên dòng để tìm MSSV nếu tiêu đề cột đặt tên lạ
       const detected = row.map((c) => String(c || "").trim()).find(isLikelyStudentCode);
       if (detected) studentCode = detected;
     }
-    if (!studentCode || !isLikelyStudentCode(studentCode)) continue;
+    if (!studentCode || !isExplicitStudentCode(studentCode)) continue;
 
     let fullName = fullNameIdx >= 0 ? String(row[fullNameIdx] || "").trim() : "";
     if (!fullName && (lastNameIdx >= 0 || firstNameIdx >= 0)) {
@@ -120,6 +144,11 @@ async function parsePdfRows(buffer: Buffer): Promise<ParsedImportStudent[]> {
     await parser.destroy().catch(() => {});
   }
 
+  text = text
+    .replace(/\u0000/g, "")
+    .replace(/[\t\f\v]+/g, " ")
+    .replace(/-{2,}/g, " ");
+
   const rawLines = text
     .split(/\r?\n/)
     .map((l) => l.replace(/\s+/g, " ").trim())
@@ -129,8 +158,21 @@ async function parsePdfRows(buffer: Buffer): Promise<ParsedImportStudent[]> {
 
   for (let i = 0; i < rawLines.length; i++) {
     const line = rawLines[i];
-    const codeMatch = line.match(/\b(\d{7,14}|[A-Za-z]{1,4}\d{5,12})\b/g);
-    const studentCode = codeMatch?.find(isLikelyStudentCode);
+    const headerKey = normalizeHeaderKey(line);
+    if (
+      (headerKey.includes("mssv") || headerKey.includes("masinhvien")) &&
+      (headerKey.includes("hoten") || headerKey.includes("hovaten"))
+    ) {
+      continue;
+    }
+
+    const codeMatch = line.match(/\b(\d{3,14}|[A-Za-z]{1,4}\d{3,12})\b/g);
+    const spacedCodeMatch = line.match(/\b\d(?:[\s.-]*\d){2,13}\b/g);
+    const candidates = [
+      ...(codeMatch || []),
+      ...(spacedCodeMatch || []).map((value) => normalizeStudentCode(value)),
+    ];
+    const studentCode = candidates.find(isExplicitStudentCode);
     if (!studentCode) continue;
 
     // Gom thêm dòng kế tiếp nếu PDF tách cột bảng thành nhiều dòng
@@ -138,7 +180,8 @@ async function parsePdfRows(buffer: Buffer): Promise<ParsedImportStudent[]> {
     const combined = `${line} ${nextLine}`.trim();
 
     const emailMatch = combined.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-    const phoneMatch = combined.match(/\b0\d{8,10}\b/);
+    const phoneCandidates = combined.match(/\b\d{6,11}\b/g) || [];
+    const phoneMatch = phoneCandidates.find((value) => value !== studentCode);
     const classMatch = combined.match(/\b(K\d{2}[A-Za-z0-9_-]{0,10}|\d{2}[A-Za-z]{2,6}\d{0,4})\b/);
 
     // Loại bỏ STT, MSSV, Email, SĐT, Lớp để trích ra Họ và tên
@@ -146,14 +189,14 @@ async function parsePdfRows(buffer: Buffer): Promise<ParsedImportStudent[]> {
       .replace(/^\d{1,3}[\s.)|-]+/, "")
       .replace(studentCode, " ");
     if (emailMatch) nameCandidate = nameCandidate.replace(emailMatch[0], " ");
-    if (phoneMatch) nameCandidate = nameCandidate.replace(phoneMatch[0], " ");
+    if (phoneMatch) nameCandidate = nameCandidate.replace(phoneMatch, " ");
     if (classMatch) nameCandidate = nameCandidate.replace(classMatch[0], " ");
     nameCandidate = nameCandidate.replace(/[|,;•]+/g, " ").replace(/\s+/g, " ").trim();
 
     if (nameCandidate.length < 3 && nextLine) {
       let nextCandidate = nextLine;
       if (emailMatch) nextCandidate = nextCandidate.replace(emailMatch[0], " ");
-      if (phoneMatch) nextCandidate = nextCandidate.replace(phoneMatch[0], " ");
+      if (phoneMatch) nextCandidate = nextCandidate.replace(phoneMatch, " ");
       if (classMatch) nextCandidate = nextCandidate.replace(classMatch[0], " ");
       nextCandidate = nextCandidate.replace(/[|,;•]+/g, " ").replace(/\s+/g, " ").trim();
       if (nextCandidate.length >= 3) nameCandidate = nextCandidate;
@@ -167,7 +210,7 @@ async function parsePdfRows(buffer: Buffer): Promise<ParsedImportStudent[]> {
       studentCode,
       fullName: nameCandidate.length >= 2 ? nameCandidate : vluInfo.defaultFullName,
       email: emailMatch ? emailMatch[0].toLowerCase() : vluInfo.defaultEmail,
-      phone: phoneMatch ? phoneMatch[0] : "",
+      phone: phoneMatch || "",
       className: classMatch ? classMatch[0].toUpperCase() : vluInfo.suggestedClass,
     });
   }
