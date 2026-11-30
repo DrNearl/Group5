@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { requireStaffAuth } from "@/lib/auth-server";
-import { hashPassword, isDisallowedDefaultPassword, verifyPassword } from "@/lib/password";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import { recordAuditLog } from "@/lib/audit";
 import { translations } from "@/lib/i18n";
 
@@ -25,21 +25,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (newPassword.trim().length < 6) {
+    if (newPassword.length < 8) {
       return NextResponse.json(
         { success: false, message: messages.tooShort },
-        { status: 400 }
-      );
-    }
-    if (newPassword.length > 128) {
-      return NextResponse.json(
-        { success: false, message: messages.tooLong },
-        { status: 400 }
-      );
-    }
-    if (isDisallowedDefaultPassword(newPassword)) {
-      return NextResponse.json(
-        { success: false, message: messages.weakPassword },
         { status: 400 }
       );
     }

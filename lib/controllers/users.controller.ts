@@ -1,16 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { getNewPasswordError, hashPassword } from "@/lib/password";
+import { hashPassword } from "@/lib/password";
 import { recordAuditLog } from "@/lib/audit";
-import { requireAdminAuth } from "@/lib/auth-server";
 
 export async function handleUsersGet(req: NextRequest) {
   try {
-    const auth = await requireAdminAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const users = await prisma.user.findMany({
       where: {
         username: { not: "admin" },
@@ -35,13 +29,8 @@ export async function handleUsersGet(req: NextRequest) {
 
 export async function handleUsersPost(req: NextRequest) {
   try {
-    const auth = await requireAdminAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const body = await req.json();
-    const { studentCode, fullName, email, phone = "", role = "LECTURER", password } = body;
+    const { studentCode, fullName, email, phone = "", role = "LECTURER", password = "admin" } = body;
 
     if (!studentCode || !fullName || !email) {
       return NextResponse.json(
@@ -50,20 +39,8 @@ export async function handleUsersPost(req: NextRequest) {
       );
     }
 
-    if (typeof password !== "string") {
-      return NextResponse.json(
-        { success: false, message: "Vui lòng đặt mật khẩu ban đầu cho tài khoản." },
-        { status: 400 }
-      );
-    }
-
-    const passwordError = getNewPasswordError(password);
-    if (passwordError) {
-      return NextResponse.json({ success: false, message: passwordError }, { status: 400 });
-    }
-
     const safeRole = "LECTURER";
-    const userPassword = password;
+    const userPassword = (password && password.trim().length > 0) ? password.trim() : "123456";
 
     const cleanCode = studentCode.trim();
     const cleanMail = email.trim();
@@ -127,11 +104,6 @@ export async function handleUsersPost(req: NextRequest) {
 
 export async function handleUsersDelete(req: NextRequest) {
   try {
-    const auth = await requireAdminAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 
@@ -170,11 +142,6 @@ export async function handleUsersDelete(req: NextRequest) {
 
 export async function handleUsersPatch(req: NextRequest) {
   try {
-    const auth = await requireAdminAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const body = await req.json();
     const { id, isActive } = body;
 

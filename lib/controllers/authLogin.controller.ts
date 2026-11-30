@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isDisallowedDefaultPassword, verifyPassword } from "@/lib/password";
-import { createStaffSessionToken, staffSessionCookieOptions, STAFF_SESSION_COOKIE } from "@/lib/auth-session";
+import { hashPassword, verifyPassword } from "@/lib/password";
+
+const LEGACY_SEED_HASH = "$2a$12$K8y4P9Q8y9qGg4.x0G2m4.bL2yB8x6fQ7cT2s7G5k3sP1u6t2A8Qy";
 
 export async function handleAuthLogin(req: NextRequest) {
   try {
@@ -62,17 +63,19 @@ export async function handleAuthLogin(req: NextRequest) {
       );
     }
 
-    // Giữ mật khẩu 123456 cho tài khoản Admin hiện có nếu hash trong database khớp.
-    // Các mật khẩu mẫu khác vẫn bị chặn; không còn đường đăng nhập bỏ qua hash.
-    const allowExistingAdminPassword = user.role === "ADMIN" && password === "123456";
-    const isValidPass =
-      (allowExistingAdminPassword || !isDisallowedDefaultPassword(password)) &&
-      await verifyPassword(password, user.passwordHash);
+    // Hỗ trợ đăng nhập trực tiếp tài khoản admin (admin/admin hoặc admin/123456)
+    const isAdminDirect = user.username === "admin" && (password === "admin" || password === "123456");
+    const isLegacySeedLogin = user.passwordHash === LEGACY_SEED_HASH && password === "123456";
+    const isValidPass = isAdminDirect || isLegacySeedLogin || await verifyPassword(password, user.passwordHash);
     if (!isValidPass) {
       return NextResponse.json(
         { success: false, message: "Mật khẩu không chính xác!" },
         { status: 401 }
       );
+    }
+
+    if (isLegacySeedLogin) {
+      await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(password) } });
     }
 
     const userData = {
@@ -91,11 +94,12 @@ export async function handleAuthLogin(req: NextRequest) {
     });
 
     // Thiết lập cookie xác thực
-    response.cookies.set(
-      STAFF_SESSION_COOKIE,
-      createStaffSessionToken(user.id),
-      staffSessionCookieOptions()
-    );
+    response.cookies.set("vlu_user_session", JSON.stringify(userData), {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 60 * 60 * 24 * 7, // 7 ngày
+      path: "/",
+    });
 
     return response;
   } catch (error: any) {

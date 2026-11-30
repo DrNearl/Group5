@@ -49,7 +49,7 @@ function UsersManagementContent() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [role, setRole] = useState("LECTURER");
-  const [password, setPassword] = useState("");
+  const [password, setPassword] = useState("123456");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const loadUsers = async () => {
@@ -85,7 +85,7 @@ function UsersManagementContent() {
         setFullName("");
         setEmail("");
         setPhone("");
-        setPassword("");
+        setPassword("123456");
         loadUsers();
         showToast(`Đã tạo mới tài khoản "${addedName}" thành công!`, "success");
       } else {
@@ -519,12 +519,8 @@ function UsersManagementContent() {
               <div>
                 <label className="text-gray-700 font-medium block mb-1">Mật khẩu ban đầu:</label>
                 <input
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={6}
-                  maxLength={128}
-                  placeholder="Tối thiểu 6 ký tự"
+                  type="text"
+                  placeholder="123456"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-gray-900 font-mono focus:outline-none focus:border-red-500 focus:bg-white"

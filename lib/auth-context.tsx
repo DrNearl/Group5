@@ -2,7 +2,6 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { getAssetPath } from "@/lib/asset-path";
 
 export type UserRole = "ADMIN" | "LECTURER";
 
@@ -21,62 +20,62 @@ interface AuthContextType {
   role: UserRole | null;
   isLoading: boolean;
   login: (identifier: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  quickLogin: (role: UserRole) => Promise<void>;
   logout: () => Promise<void>;
   hasRole: (allowedRoles: UserRole[]) => boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Các tài khoản demo tạo sẵn để người dùng test nhanh chuyển đổi quyền
+type DemoAccount = { identifier: string; label: string; subLabel: string; role: UserRole };
+
+export const DEMO_ACCOUNTS: Partial<Record<UserRole, DemoAccount>> = {
+  ADMIN: {
+    identifier: "chau.lth@vlu.edu.vn",
+    label: "Quản trị viên (Admin)",
+    subLabel: "ThS. Lý Thị Huyền Châu (chau.lth)",
+    role: "ADMIN" as UserRole,
+  },
+  LECTURER: {
+    identifier: "minhanh.gv@vlu.edu.vn",
+    label: "Giảng viên",
+    subLabel: "ThS. Nguyễn Minh Anh (minhanh.gv)",
+    role: "LECTURER",
+  },
+};
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const router = useRouter();
 
-  // localStorage is only a UI cache; the signed HttpOnly cookie is authoritative.
+  // Khôi phục phiên đăng nhập từ localStorage khi khởi động
   useEffect(() => {
-    let active = true;
-
-    const restoreSession = async () => {
-      try {
-        const response = await fetch(getAssetPath("/api/auth/me"), {
-          credentials: "same-origin",
-          cache: "no-store",
-        });
-        const data = await response.json().catch(() => null);
-        if (!active) return;
-
-        if (
-          response.ok &&
-          data?.success &&
-          (data.user?.role === "ADMIN" || data.user?.role === "LECTURER")
-        ) {
-          setUser(data.user);
-          localStorage.setItem("vlu_auth_user", JSON.stringify(data.user));
+    try {
+      const stored = localStorage.getItem("vlu_auth_user");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed && (parsed.role === "ADMIN" || parsed.role === "LECTURER")) {
+          setUser(parsed);
         } else {
-          setUser(null);
+          // Xóa session sinh viên cũ để tránh lỗi tương thích
           localStorage.removeItem("vlu_auth_user");
+          setUser(null);
         }
-      } catch {
-        if (!active) return;
-        setUser(null);
-        localStorage.removeItem("vlu_auth_user");
-      } finally {
-        if (active) setIsLoading(false);
       }
-    };
-
-    void restoreSession();
-    return () => {
-      active = false;
-    };
+    } catch (e) {
+      console.error("Lỗi đọc session lưu trữ:", e);
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
 
   const login = async (identifier: string, password: string) => {
     setIsLoading(true);
     try {
-      const res = await fetch(getAssetPath("/api/auth/login"), {
+      const res = await fetch("/api/auth/login", {
         method: "POST",
-        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier: identifier.trim(), password }),
       });
@@ -96,12 +95,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const quickLogin = async (targetRole: UserRole) => {
+    const demo = DEMO_ACCOUNTS[targetRole];
+    if (demo) {
+      const res = await login(demo.identifier, "123456");
+      if (res.success) {
+        router.push("/");
+      }
+    }
+  };
+
   const logout = async () => {
     try {
-      await fetch(getAssetPath("/api/auth/logout"), {
-        method: "POST",
-        credentials: "same-origin",
-      });
+      await fetch("/api/auth/logout", { method: "POST" });
     } catch (e) {
     } finally {
       setUser(null);
@@ -125,6 +131,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         role: user ? user.role : null,
         isLoading,
         login,
+        quickLogin,
         logout,
         hasRole,
       }}

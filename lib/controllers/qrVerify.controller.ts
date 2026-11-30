@@ -7,8 +7,6 @@ import {
   formatLabTime,
   formatLabTimeAndDate,
   getCooldownRemainingSeconds,
-  getCheckoutAttendanceStatus,
-  isLateForShift,
   MIN_SECONDS_BEFORE_CHECKOUT,
   MIN_SECONDS_BEFORE_RECHECKIN,
 } from "@/lib/attendance-rules";
@@ -221,11 +219,10 @@ export async function handleQrVerify(req: NextRequest) {
 
         const totalHours = Math.round((diffMs / 3600000) * 100) / 100;
 
-        const checkoutStatus = getCheckoutAttendanceStatus(
-          openLog.attendanceStatus,
-          now,
-          openLog.dutySchedule.shift
-        );
+        const checkoutStatus =
+          openLog.attendanceStatus === AttendanceStatus.LATE
+            ? AttendanceStatus.LATE
+            : AttendanceStatus.ON_TIME;
         const updatedLog = await prisma.attendanceLog.update({
           where: { id: openLog.id },
           data: {
@@ -244,9 +241,7 @@ export async function handleQrVerify(req: NextRequest) {
           success: true,
           action: "CHECK_OUT",
           status: checkoutStatus,
-          message: checkoutStatus === AttendanceStatus.EARLY_LEAVE
-            ? `Đã ghi nhận bạn check-out sớm lúc ${formatLabTime(now)}. Tổng thời gian có mặt: ${durationText}.`
-            : `Check-out thành công lúc ${formatLabTime(now)}! Tổng thời gian có mặt: ${durationText}.`,
+          message: `Check-out thành công lúc ${now.toLocaleTimeString("vi-VN")}! Tổng thời gian có mặt: ${durationText}.`,
           data: {
             logId: updatedLog.id,
             studentName: student.fullName,
@@ -296,10 +291,6 @@ export async function handleQrVerify(req: NextRequest) {
     const deviceTag = deviceId ? `[Device: ${deviceId}]` : "";
     const fullNote = `Điểm danh QR di động ${deviceTag} ${clientNote ? `(${clientNote})` : ""}`.trim();
 
-    const attendanceStatus = isLateForShift(now, defaultShift)
-      ? AttendanceStatus.LATE
-      : AttendanceStatus.ON_TIME;
-
     const newSchedule = await prisma.dutySchedule.create({
       data: {
         studentId: student.id,
@@ -317,7 +308,7 @@ export async function handleQrVerify(req: NextRequest) {
         scannedBarcode: cleanStudentCode,
         checkInTime: now,
         scanMethod: ScanMethod.DYNAMIC_QR,
-        attendanceStatus,
+        attendanceStatus: AttendanceStatus.ON_TIME,
         clientIp,
       },
     });
@@ -325,12 +316,10 @@ export async function handleQrVerify(req: NextRequest) {
     return NextResponse.json({
       success: true,
       action: "CHECK_IN",
-      status: attendanceStatus,
+      status: AttendanceStatus.ON_TIME,
       message: previousSessionClosed
-        ? `Check-in ${attendanceStatus === AttendanceStatus.LATE ? "trễ" : "thành công"} lúc ${formatLabTime(now)}. Lượt vào lúc ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} chưa check-out nên đã được đánh dấu 'Quên check-out'.`
-        : attendanceStatus === AttendanceStatus.LATE
-        ? `Check-in trễ lúc ${formatLabTime(now)} theo lịch ${defaultShift.shiftName}.`
-        : `Check-in thành công lúc ${formatLabTime(now)}. Chúc bạn ca trực hiệu quả.`,
+        ? `Check-in thành công lúc ${now.toLocaleTimeString("vi-VN")}! Lượt vào lúc ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} chưa check-out nên đã được đánh dấu 'Quên check-out'. Check-in mới lúc ${formatLabTime(now)}.`
+        : `Check-in thành công lúc ${now.toLocaleTimeString("vi-VN")}! Chúc bạn ca trực hiệu quả.`,
       data: {
         logId: newLog.id,
         studentName: student.fullName,
@@ -340,7 +329,6 @@ export async function handleQrVerify(req: NextRequest) {
         checkOutTime: null,
         durationText: "Vừa mới vào phòng Lab",
         scanMethod: "DYNAMIC_QR",
-        attendanceStatus,
         ...(previousSessionClosed ? { previousSessionClosed } : {}),
       },
     });

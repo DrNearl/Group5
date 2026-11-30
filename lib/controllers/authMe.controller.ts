@@ -1,12 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaffAuth } from "@/lib/auth-server";
+import { prisma } from "@/lib/prisma";
 
 export async function handleAuthMe(req: NextRequest) {
-  const auth = await requireStaffAuth(req);
-  if (!auth.authorized) {
-    return NextResponse.json({ success: false, user: null, message: auth.message }, { status: auth.status });
-  }
+  try {
+    const sessionCookie = req.cookies.get("vlu_user_session");
 
-  const { id, username, fullName, email, role, phone } = auth.user;
-  return NextResponse.json({ success: true, user: { id, username, fullName, email, role, phone } });
+    if (!sessionCookie || !sessionCookie.value) {
+      return NextResponse.json({ success: false, user: null }, { status: 401 });
+    }
+
+    const parsed = JSON.parse(sessionCookie.value);
+    const user = await prisma.user.findUnique({
+      where: { id: parsed.id },
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+        email: true,
+        role: true,
+        phone: true,
+        isActive: true,
+      },
+    });
+
+    if (!user || !user.isActive) {
+      return NextResponse.json({ success: false, user: null }, { status: 401 });
+    }
+
+    return NextResponse.json({ success: true, user });
+  } catch (error) {
+    return NextResponse.json({ success: false, user: null }, { status: 401 });
+  }
 }

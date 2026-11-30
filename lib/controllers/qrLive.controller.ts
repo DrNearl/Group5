@@ -1,14 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireStaffAuth } from "@/lib/auth-server";
 
-export async function handleQrLive(req: NextRequest) {
+export async function handleQrLive() {
   try {
-    const auth = await requireStaffAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 

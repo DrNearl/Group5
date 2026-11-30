@@ -56,49 +56,6 @@ export function formatLabTimeAndDate(date: Date): string {
   return `${time.slice(0, 5)} ${parts.day}/${parts.month}`;
 }
 
-function parseShiftMinutes(value: string): number | null {
-  const match = /^(\d{2}):(\d{2})$/.exec(value);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours > 23 || minutes > 59) return null;
-  return hours * 60 + minutes;
-}
-
-function getLabSecondsSinceMidnight(date: Date): number {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: LAB_TIMEZONE,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return Number(values.hour) * 3600 + Number(values.minute) * 60 + Number(values.second);
-}
-
-export function isLateForShift(
-  checkInTime: Date,
-  shift: { startTime: string; gracePeriodMinutes: number }
-): boolean {
-  const startMinutes = parseShiftMinutes(shift.startTime);
-  if (startMinutes === null) return false;
-  return getLabSecondsSinceMidnight(checkInTime) >
-    (startMinutes + Math.max(0, shift.gracePeriodMinutes)) * 60;
-}
-
-export function getCheckoutAttendanceStatus(
-  existingStatus: string,
-  checkOutTime: Date,
-  shift: { endTime: string }
-): "ON_TIME" | "LATE" | "EARLY_LEAVE" {
-  const endMinutes = parseShiftMinutes(shift.endTime);
-  if (endMinutes !== null && getLabSecondsSinceMidnight(checkOutTime) < endMinutes * 60) {
-    return "EARLY_LEAVE";
-  }
-  return existingStatus === "LATE" ? "LATE" : "ON_TIME";
-}
-
 export function classifyOpenSession(
   checkInTime: Date,
   now: Date

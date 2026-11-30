@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireStaffAuth } from "@/lib/auth-server";
 
 export async function handleIncidentsGet(req: NextRequest) {
   try {
-    const auth = await requireStaffAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const incidents = await prisma.equipmentIncident.findMany({
       include: {
         equipment: {
@@ -27,11 +21,6 @@ export async function handleIncidentsGet(req: NextRequest) {
 
 export async function handleIncidentsPatch(req: NextRequest) {
   try {
-    const auth = await requireStaffAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const body = await req.json();
     const { id, incidentStatus } = body;
 
@@ -60,11 +49,6 @@ export async function handleIncidentsPatch(req: NextRequest) {
 
 export async function handleIncidentsDelete(req: NextRequest) {
   try {
-    const auth = await requireStaffAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 

@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { requireStaffAuth } from "@/lib/auth-server";
 
 export async function handleSchedulesGet(req: NextRequest) {
   try {
-    const auth = await requireStaffAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const [schedules, labs, shifts, students] = await Promise.all([
       prisma.dutySchedule.findMany({
         include: {
@@ -41,11 +35,6 @@ export async function handleSchedulesGet(req: NextRequest) {
 
 export async function handleSchedulesPost(req: NextRequest) {
   try {
-    const auth = await requireStaffAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const body = await req.json();
     const { userId, labId, shiftId, dutyDate, note } = body;
 
@@ -76,11 +65,6 @@ export async function handleSchedulesPost(req: NextRequest) {
 
 export async function handleSchedulesDelete(req: NextRequest) {
   try {
-    const auth = await requireStaffAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 

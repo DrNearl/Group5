@@ -4,7 +4,6 @@ const basePath = process.env.BASE_PATH || "";
 const nextConfig = {
   reactStrictMode: false, // Tắt strict mode kép để camera stream và html5-qrcode không bị mount/unmount 2 lần liên tiếp
   experimental: {
-    instrumentationHook: true,
     serverComponentsExternalPackages: ["pdf-parse", "pdfjs-dist"],
   },
   basePath: basePath,

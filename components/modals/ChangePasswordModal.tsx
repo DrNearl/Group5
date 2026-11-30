@@ -61,7 +61,7 @@ export default function ChangePasswordModal({ onClose }: ChangePasswordModalProp
     setErrorMessage("");
     setSuccessMessage("");
 
-    if (newPassword.length < 6) {
+    if (newPassword.length < 8) {
       setErrorMessage(copy.tooShort);
       return;
     }

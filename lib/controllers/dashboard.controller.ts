@@ -3,13 +3,10 @@ import prisma from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import {
   getLabDateKey,
-  getCheckoutAttendanceStatus,
-  isLateForShift,
   MAX_SESSION_HOURS,
   SHORT_VISIT_MINUTES,
 } from "@/lib/attendance-rules";
 import { closeStaleOpenSessions } from "@/lib/attendance-maintenance";
-import { requireStaffAuth } from "@/lib/auth-server";
 
 function isValidSession(log: {
   checkInTime: Date | null;
@@ -37,11 +34,6 @@ function isValidSession(log: {
 
 export async function handleDashboardGet(req: NextRequest) {
   try {
-    const auth = await requireStaffAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     try {
       const cleanupResult = await closeStaleOpenSessions(new Date());
       if (cleanupResult.closedCount > 0) {
@@ -323,11 +315,6 @@ export async function handleDashboardGet(req: NextRequest) {
 // Giảng viên điểm danh bổ sung thủ công khi sinh viên quên thẻ
 export async function handleManualAttendanceCreate(req: NextRequest) {
   try {
-    const auth = await requireStaffAuth(req);
-    if (!auth.authorized) {
-      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-    }
-
     const body = await req.json();
     const { studentCode, dutyDate, checkInTimeStr, checkOutTimeStr, note } = body;
 
@@ -369,11 +356,6 @@ export async function handleManualAttendanceCreate(req: NextRequest) {
       totalHours = Math.round((diffMs / 3600000) * 100) / 100;
     }
 
-    const checkInStatus = isLateForShift(checkIn, defaultShift) ? "LATE" : "ON_TIME";
-    const attendanceStatus = checkOut
-      ? getCheckoutAttendanceStatus(checkInStatus, checkOut, defaultShift)
-      : checkInStatus;
-
     const schedule = await prisma.dutySchedule.create({
       data: {
         studentId: student.id,
@@ -393,7 +375,7 @@ export async function handleManualAttendanceCreate(req: NextRequest) {
         checkOutTime: checkOut,
         totalHours,
         scanMethod: "USB_SCANNER",
-        attendanceStatus,
+        attendanceStatus: "ON_TIME",
       },
     });
 
@@ -406,12 +388,7 @@ export async function handleManualAttendanceCreate(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: attendanceStatus === "EARLY_LEAVE"
-        ? `Đã ghi nhận điểm danh bổ sung và sinh viên ${student.fullName} về sớm.`
-        : attendanceStatus === "LATE"
-        ? `Đã ghi nhận điểm danh bổ sung cho sinh viên ${student.fullName} với trạng thái đi trễ.`
-        : `Đã ghi nhận điểm danh bổ sung cho sinh viên ${student.fullName}!`,
-      status: attendanceStatus,
+      message: `Đã ghi nhận điểm danh bổ sung cho sinh viên ${student.fullName}!`,
       logId: newLog.id,
     });
   } catch (error: any) {
