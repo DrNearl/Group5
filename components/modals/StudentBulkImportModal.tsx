@@ -325,6 +325,9 @@ export default function StudentBulkImportModal({
                       type="file"
                       accept=".pdf,.xlsx,.xls,.csv"
                       onChange={handleFileUpload}
+                      onClick={(e) => {
+                        e.currentTarget.value = "";
+                      }}
                       disabled={parsing}
                       className="hidden"
                     />
