@@ -3,6 +3,8 @@ import prisma from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import {
   getLabDateKey,
+  getCheckoutAttendanceStatus,
+  isLateForShift,
   MAX_SESSION_HOURS,
   SHORT_VISIT_MINUTES,
 } from "@/lib/attendance-rules";
@@ -367,6 +369,11 @@ export async function handleManualAttendanceCreate(req: NextRequest) {
       totalHours = Math.round((diffMs / 3600000) * 100) / 100;
     }
 
+    const checkInStatus = isLateForShift(checkIn, defaultShift) ? "LATE" : "ON_TIME";
+    const attendanceStatus = checkOut
+      ? getCheckoutAttendanceStatus(checkInStatus, checkOut, defaultShift)
+      : checkInStatus;
+
     const schedule = await prisma.dutySchedule.create({
       data: {
         studentId: student.id,
@@ -386,7 +393,7 @@ export async function handleManualAttendanceCreate(req: NextRequest) {
         checkOutTime: checkOut,
         totalHours,
         scanMethod: "USB_SCANNER",
-        attendanceStatus: "ON_TIME",
+        attendanceStatus,
       },
     });
 
@@ -399,7 +406,12 @@ export async function handleManualAttendanceCreate(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Đã ghi nhận điểm danh bổ sung cho sinh viên ${student.fullName}!`,
+      message: attendanceStatus === "EARLY_LEAVE"
+        ? `Đã ghi nhận điểm danh bổ sung và sinh viên ${student.fullName} về sớm.`
+        : attendanceStatus === "LATE"
+        ? `Đã ghi nhận điểm danh bổ sung cho sinh viên ${student.fullName} với trạng thái đi trễ.`
+        : `Đã ghi nhận điểm danh bổ sung cho sinh viên ${student.fullName}!`,
+      status: attendanceStatus,
       logId: newLog.id,
     });
   } catch (error: any) {

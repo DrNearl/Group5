@@ -9,6 +9,8 @@ import {
   formatLabTime,
   formatLabTimeAndDate,
   getCooldownRemainingSeconds,
+  getCheckoutAttendanceStatus,
+  isLateForShift,
   MIN_SECONDS_BEFORE_CHECKOUT,
   MIN_SECONDS_BEFORE_RECHECKIN,
 } from "@/lib/attendance-rules";
@@ -254,10 +256,11 @@ export async function handleAttendanceScan(req: NextRequest) {
 
         const totalHours = Math.round((diffMs / 3600000) * 100) / 100;
 
-        const checkoutStatus =
-          openLog.attendanceStatus === AttendanceStatus.LATE
-          ? AttendanceStatus.LATE
-          : AttendanceStatus.ON_TIME;
+        const checkoutStatus = getCheckoutAttendanceStatus(
+          openLog.attendanceStatus,
+          now,
+          openLog.dutySchedule.shift
+        );
         const updatedLog = await prisma.attendanceLog.update({
           where: { id: openLog.id },
           data: {
@@ -279,7 +282,9 @@ export async function handleAttendanceScan(req: NextRequest) {
           type: "STUDENT_ATTENDANCE",
           action: "CHECK_OUT",
           status: checkoutStatus,
-          message: `Check-out thành công lúc ${now.toLocaleTimeString("vi-VN")}! Tổng thời gian có mặt: ${durationText}.`,
+          message: checkoutStatus === AttendanceStatus.EARLY_LEAVE
+            ? `Đã ghi nhận check-out sớm lúc ${formatLabTime(now)}. Tổng thời gian có mặt: ${durationText}.`
+            : `Check-out thành công lúc ${formatLabTime(now)}! Tổng thời gian có mặt: ${durationText}.`,
           data: {
             logId: updatedLog.id,
             studentName: student.fullName || "Chưa có tên",
@@ -320,6 +325,10 @@ export async function handleAttendanceScan(req: NextRequest) {
       );
       if (cooldownRes) return cooldownRes;
     }
+
+    const attendanceStatus = isLateForShift(now, defaultShift)
+      ? AttendanceStatus.LATE
+      : AttendanceStatus.ON_TIME;
     
     // Tạo bản ghi Schedule gắn với lượt điểm danh
     const newSchedule = await prisma.dutySchedule.create({
@@ -341,7 +350,7 @@ export async function handleAttendanceScan(req: NextRequest) {
         scanMethod: scanMethod === "WEBCAM" ? ScanMethod.WEBCAM : ScanMethod.USB_SCANNER,
         checkInSnapshot: snapshotBase64,
         clientIp: clientIp,
-        attendanceStatus: AttendanceStatus.ON_TIME,
+        attendanceStatus,
       },
     });
 
@@ -349,10 +358,12 @@ export async function handleAttendanceScan(req: NextRequest) {
       success: true,
       type: "STUDENT_ATTENDANCE",
       action: "CHECK_IN",
-      status: AttendanceStatus.ON_TIME,
+      status: attendanceStatus,
       message: previousSessionClosed
-        ? `Check-in thành công vào phòng Lab lúc ${now.toLocaleTimeString("vi-VN")}! Lượt vào lúc ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} chưa check-out nên đã được đánh dấu 'Quên check-out'. Check-in mới lúc ${formatLabTime(now)}.`
-        : `Check-in thành công vào phòng Lab lúc ${now.toLocaleTimeString("vi-VN")}!`,
+        ? `Check-in ${attendanceStatus === AttendanceStatus.LATE ? "trễ" : "thành công"} lúc ${formatLabTime(now)}. Lượt vào lúc ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} chưa check-out nên đã được đánh dấu 'Quên check-out'.`
+        : attendanceStatus === AttendanceStatus.LATE
+        ? `Check-in trễ lúc ${formatLabTime(now)} theo lịch ${defaultShift.shiftName}.`
+        : `Check-in thành công vào phòng Lab lúc ${formatLabTime(now)}!`,
       data: {
         logId: newLog.id,
         studentName: student.fullName,
@@ -362,7 +373,7 @@ export async function handleAttendanceScan(req: NextRequest) {
         checkInTime: now.toISOString(),
         checkOutTime: null,
         totalHours: 0,
-        attendanceStatus: AttendanceStatus.ON_TIME,
+        attendanceStatus,
         scanMethod: scanMethod,
         snapshot: snapshotBase64,
         ...(previousSessionClosed ? { previousSessionClosed } : {}),
@@ -508,7 +519,7 @@ export async function handleManualCheckout(req: NextRequest) {
 
     const log = await prisma.attendanceLog.findUnique({
       where: { id: logId },
-      include: { dutySchedule: { include: { student: true } } },
+      include: { dutySchedule: { include: { student: true, shift: true } } },
     });
 
     if (!log) {
@@ -543,12 +554,17 @@ export async function handleManualCheckout(req: NextRequest) {
     const diffMs = Math.max(1000, now.getTime() - checkIn.getTime());
     const totalHours = Math.round((diffMs / 3600000) * 100) / 100;
 
+    const checkoutStatus = getCheckoutAttendanceStatus(
+      log.attendanceStatus,
+      now,
+      log.dutySchedule.shift
+    );
     await prisma.attendanceLog.update({
       where: { id: logId },
       data: {
         checkOutTime: now,
         totalHours,
-        attendanceStatus: AttendanceStatus.ON_TIME,
+        attendanceStatus: checkoutStatus,
       },
     });
 
@@ -566,7 +582,10 @@ export async function handleManualCheckout(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Đã kết thúc lượt trực cho sinh viên ${log.dutySchedule.student.fullName}!`,
+      status: checkoutStatus,
+      message: checkoutStatus === AttendanceStatus.EARLY_LEAVE
+        ? `Đã ghi nhận sinh viên ${log.dutySchedule.student.fullName} về sớm.`
+        : `Đã kết thúc lượt trực cho sinh viên ${log.dutySchedule.student.fullName}!`,
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
