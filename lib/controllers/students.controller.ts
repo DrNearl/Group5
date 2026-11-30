@@ -50,6 +50,11 @@ async function generateStudentCode(): Promise<string> {
 // GET: Lấy danh sách toàn bộ đối tượng trong danh bạ phòng Lab (Sinh viên, Giảng viên, Khách)
 export async function handleStudentsGet(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const students = await prisma.student.findMany({
       orderBy: { createdAt: "desc" },
       include: {
@@ -96,6 +101,11 @@ export async function handleStudentsGet(req: NextRequest) {
 export async function handleStudentsPost(req: NextRequest) {
   let cleanCode = "";
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     let body: any;
     try {
       body = await req.json();
@@ -161,28 +171,25 @@ export async function handleStudentsPost(req: NextRequest) {
 
     let emailResult = null;
     if (sendQrEmail && student.email) {
-      const auth = await requireStaffAuth(req);
-      if (auth.authorized) {
-        const { token, expiresAtSec } = generatePersonalQrToken(
-          student.studentCode,
-          student.qrVersion,
-          Math.max(0, Number(ttlDays) || 0)
-        );
-        emailResult = await sendPersonalQrEmail({
-          to: student.email,
-          fullName: student.fullName,
-          studentCode: student.studentCode,
-          className: student.className || "Chưa phân loại",
-          qrToken: token,
-          qrVersion: student.qrVersion,
-          expiresAtSec,
+      const { token, expiresAtSec } = generatePersonalQrToken(
+        student.studentCode,
+        student.qrVersion,
+        Math.max(0, Number(ttlDays) || 0)
+      );
+      emailResult = await sendPersonalQrEmail({
+        to: student.email,
+        fullName: student.fullName,
+        studentCode: student.studentCode,
+        className: student.className || "Chưa phân loại",
+        qrToken: token,
+        qrVersion: student.qrVersion,
+        expiresAtSec,
+      });
+      if (emailResult.sent) {
+        student = await prisma.student.update({
+          where: { id: student.id },
+          data: { qrSentAt: new Date() },
         });
-        if (emailResult.sent) {
-          student = await prisma.student.update({
-            where: { id: student.id },
-            data: { qrSentAt: new Date() },
-          });
-        }
       }
     }
 
@@ -215,6 +222,11 @@ export async function handleStudentsPost(req: NextRequest) {
 // DELETE: Xóa khỏi danh sách
 export async function handleStudentsDelete(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const { id } = await req.json();
     if (!id) {
       return NextResponse.json({ success: false, message: "Thiếu ID cần xóa!" }, { status: 400 });
@@ -241,6 +253,11 @@ export async function handleStudentsDelete(req: NextRequest) {
 export async function handleStudentsPut(req: NextRequest) {
   let cleanCode = "";
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     let body: any;
     try {
       body = await req.json();

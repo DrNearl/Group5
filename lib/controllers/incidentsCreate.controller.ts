@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { requireStaffAuth } from "@/lib/auth-server";
 const EquipmentStatus = {
   GOOD: "GOOD",
   BROKEN: "BROKEN",
@@ -21,6 +22,11 @@ const IncidentStatus = {
 
 export async function handleIncidentsCreate(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const body = await req.json();
     const {
       equipmentId,

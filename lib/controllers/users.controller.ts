@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getNewPasswordError, hashPassword } from "@/lib/password";
 import { recordAuditLog } from "@/lib/audit";
+import { requireAdminAuth } from "@/lib/auth-server";
 
 export async function handleUsersGet(req: NextRequest) {
   try {
+    const auth = await requireAdminAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const users = await prisma.user.findMany({
       where: {
         username: { not: "admin" },
@@ -29,6 +35,11 @@ export async function handleUsersGet(req: NextRequest) {
 
 export async function handleUsersPost(req: NextRequest) {
   try {
+    const auth = await requireAdminAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const body = await req.json();
     const { studentCode, fullName, email, phone = "", role = "LECTURER", password } = body;
 
@@ -116,6 +127,11 @@ export async function handleUsersPost(req: NextRequest) {
 
 export async function handleUsersDelete(req: NextRequest) {
   try {
+    const auth = await requireAdminAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 
@@ -154,6 +170,11 @@ export async function handleUsersDelete(req: NextRequest) {
 
 export async function handleUsersPatch(req: NextRequest) {
   try {
+    const auth = await requireAdminAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const body = await req.json();
     const { id, isActive } = body;
 

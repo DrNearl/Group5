@@ -1,8 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
+import { requireStaffAuth } from "@/lib/auth-server";
 
 export async function handleEquipmentsGet(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const { searchParams } = new URL(req.url);
     const labId = searchParams.get("labId");
 
@@ -30,6 +36,11 @@ export async function handleEquipmentsGet(req: NextRequest) {
 
 export async function handleEquipmentsPost(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const body = await req.json();
     const { equipmentBarcode, equipmentName, category = "PC", labId, specifications } = body;
 
@@ -58,6 +69,11 @@ export async function handleEquipmentsPost(req: NextRequest) {
 
 export async function handleEquipmentsPatch(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const body = await req.json();
     const { id, status } = body;
 
@@ -78,6 +94,11 @@ export async function handleEquipmentsPatch(req: NextRequest) {
 
 export async function handleEquipmentsDelete(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
 

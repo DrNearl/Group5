@@ -13,6 +13,7 @@ import {
   MIN_SECONDS_BEFORE_RECHECKIN,
 } from "@/lib/attendance-rules";
 import { closeAsMissingCheckout } from "@/lib/attendance-maintenance";
+import { requireStaffAuth } from "@/lib/auth-server";
 const AttendanceStatus = {
   ON_TIME: "ON_TIME",
   LATE: "LATE",
@@ -58,6 +59,11 @@ function checkScanCooldown(
 // API Xử lý Điểm danh Check-in / Check-out Tự do vào - ra phòng Lab
 export async function handleAttendanceScan(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const body = await req.json();
     const {
       barcode,
@@ -374,6 +380,11 @@ export async function handleAttendanceScan(req: NextRequest) {
 // GET: Lấy danh sách nhật ký quét gần đây trong ngày và danh sách phòng Lab
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -485,6 +496,11 @@ export async function GET(req: NextRequest) {
 // Giảng viên / Quản lý Check-out thủ công nếu sinh viên quên quẹt thẻ lúc ra về
 export async function handleManualCheckout(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const { logId } = await req.json();
     if (!logId) {
       return NextResponse.json({ success: false, message: "Thiếu logId!" }, { status: 400 });

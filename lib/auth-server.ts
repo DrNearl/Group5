@@ -90,7 +90,7 @@ export async function requireAdminAuth(req: NextRequest): Promise<
     return {
       authorized: false,
       status: 403,
-      message: "Chỉ Quản trị viên (Admin) mới được phép sửa giờ ra.",
+      message: "Chỉ Quản trị viên (Admin) mới được phép thực hiện thao tác này.",
     };
   }
   return auth;

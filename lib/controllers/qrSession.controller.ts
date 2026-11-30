@@ -1,6 +1,7 @@
 import os from "os";
 import { NextRequest, NextResponse } from "next/server";
 import { generateQrSessionToken } from "@/lib/qr-security";
+import { requireStaffAuth } from "@/lib/auth-server";
 
 // Hàm lấy địa chỉ IP LAN của máy tính để điện thoại quét mã truy cập được
 function getLocalLanIp(): string | null {
@@ -26,6 +27,11 @@ function getLocalLanIp(): string | null {
 
 export async function handleQrSession(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const { searchParams } = new URL(req.url);
     const labCode = searchParams.get("labCode") || "LAB-A518";
 

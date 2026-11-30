@@ -7,6 +7,7 @@ import {
   SHORT_VISIT_MINUTES,
 } from "@/lib/attendance-rules";
 import { closeStaleOpenSessions } from "@/lib/attendance-maintenance";
+import { requireStaffAuth } from "@/lib/auth-server";
 
 function isValidSession(log: {
   checkInTime: Date | null;
@@ -34,6 +35,11 @@ function isValidSession(log: {
 
 export async function handleDashboardGet(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     try {
       const cleanupResult = await closeStaleOpenSessions(new Date());
       if (cleanupResult.closedCount > 0) {
@@ -315,6 +321,11 @@ export async function handleDashboardGet(req: NextRequest) {
 // Giảng viên điểm danh bổ sung thủ công khi sinh viên quên thẻ
 export async function handleManualAttendanceCreate(req: NextRequest) {
   try {
+    const auth = await requireStaffAuth(req);
+    if (!auth.authorized) {
+      return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+    }
+
     const body = await req.json();
     const { studentCode, dutyDate, checkInTimeStr, checkOutTimeStr, note } = body;
 
