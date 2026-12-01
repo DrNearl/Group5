@@ -475,7 +475,6 @@ function DashboardContent() {
         "Mã định danh / MSSV": log.studentCode,
         "Đối tượng": roleCat,
         "Lớp / Đơn vị": log.className || (roleCat === "Giảng viên" ? "Khoa CNTT" : roleCat === "Khách vãng lai" ? "Khách ngoài" : "CNTT"),
-        "Phòng Lab": log.labName || "Phòng Lab 5.18",
         "Ca trực": log.shiftName || "Ca trực chuẩn",
         "Ngày": formatLabDate(log.checkInTime || log.dutyDate),
         "Giờ vào": log.checkInTime ? formatLabTime(log.checkInTime) : "—",
@@ -511,7 +510,6 @@ function DashboardContent() {
       { wch: 22 }, // Mã định danh / MSSV
       { wch: 16 }, // Đối tượng
       { wch: 20 }, // Lớp / Đơn vị
-      { wch: 22 }, // Phòng Lab
       { wch: 18 }, // Ca trực
       { wch: 14 }, // Ngày
       { wch: 14 }, // Giờ vào
