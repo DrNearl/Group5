@@ -14,6 +14,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { getAssetPath } from "@/lib/asset-path";
+import { useLanguage } from "@/lib/language-context";
 
 interface PreviewStudent {
   studentCode: string;
@@ -47,6 +48,8 @@ export default function StudentBulkImportModal({
   onClose,
   onImported,
 }: StudentBulkImportModalProps) {
+  const { lang, t } = useLanguage();
+  const copy = t.bulkImport;
   const staffHeaders: Record<string, string> = {
     ...(userId ? { "x-vlu-user-id": userId } : {}),
     ...(userEmail ? { "x-vlu-user-email": userEmail } : {}),
@@ -111,10 +114,10 @@ export default function StudentBulkImportModal({
         setPreviewList(data.students);
         setStep("PREVIEW");
       } else {
-        setErrorMsg(data.message || "Không thể đọc tệp danh sách.");
+        setErrorMsg(lang === "en" ? "Unable to read the student list file." : data.message || "Không thể đọc tệp danh sách.");
       }
     } catch (err: any) {
-      setErrorMsg("Lỗi tải tệp: " + err.message);
+      setErrorMsg(lang === "en" ? "Unable to upload the file." : "Lỗi tải tệp: " + err.message);
     } finally {
       setParsing(false);
     }
@@ -135,7 +138,7 @@ export default function StudentBulkImportModal({
     setProcessing(true);
     setErrorMsg(null);
     setProgressPct(10);
-    setProgressText(`Đang lưu ${previewList.length} sinh viên vào cơ sở dữ liệu...`);
+    setProgressText(lang === "en" ? `Saving ${previewList.length} students to the database...` : `Đang lưu ${previewList.length} sinh viên vào cơ sở dữ liệu...`);
 
     try {
       const saveRes = await fetch(getAssetPath("/api/students/import"), {
@@ -148,7 +151,7 @@ export default function StudentBulkImportModal({
       });
       const saveData = await saveRes.json();
       if (!saveData.success) {
-        setErrorMsg(saveData.message || "Lỗi lưu danh sách sinh viên!");
+        setErrorMsg(lang === "en" ? "Unable to save the student list." : saveData.message || "Lỗi lưu danh sách sinh viên!");
         setProcessing(false);
         return;
       }
@@ -163,8 +166,8 @@ export default function StudentBulkImportModal({
         setProgressPct(15 + Math.round(((i + 1) / savedStudents.length) * 85));
         setProgressText(
           autoSendEmail
-            ? `Đang tạo & gửi thẻ QR (${i + 1}/${savedStudents.length}): ${sv.fullName}...`
-            : `Đang tạo thẻ QR (${i + 1}/${savedStudents.length}): ${sv.fullName}...`
+          ? lang === "en" ? `Creating and emailing QR card (${i + 1}/${savedStudents.length}): ${sv.fullName}...` : `Đang tạo & gửi thẻ QR (${i + 1}/${savedStudents.length}): ${sv.fullName}...`
+          : lang === "en" ? `Creating QR card (${i + 1}/${savedStudents.length}): ${sv.fullName}...` : `Đang tạo thẻ QR (${i + 1}/${savedStudents.length}): ${sv.fullName}...`
         );
 
         if (autoSendEmail) {
@@ -226,7 +229,7 @@ export default function StudentBulkImportModal({
       setStep("DONE");
       onImported();
     } catch (err: any) {
-      setErrorMsg("Lỗi xử lý hàng loạt: " + err.message);
+      setErrorMsg(lang === "en" ? "Bulk processing failed." : "Lỗi xử lý hàng loạt: " + err.message);
     } finally {
       setProcessing(false);
     }
@@ -236,7 +239,7 @@ export default function StudentBulkImportModal({
     if (!summary?.cards.length) return;
     const printWin = window.open("", "_blank", "width=900,height=700");
     if (!printWin) {
-      alert("Trình duyệt đang chặn cửa sổ bật lên (Pop-up). Vui lòng cho phép mở cửa sổ in!");
+      alert(lang === "en" ? "Your browser blocked the pop-up. Allow pop-ups to print." : "Trình duyệt đang chặn cửa sổ bật lên (Pop-up). Vui lòng cho phép mở cửa sổ in!");
       return;
     }
 
@@ -244,10 +247,10 @@ export default function StudentBulkImportModal({
       .map(
         (c) => `
         <div class="card">
-          <div class="school">ĐẠI HỌC VĂN LANG • KHOA CNTT</div>
+          <div class="school">${lang === "en" ? "VAN LANG UNIVERSITY • FACULTY OF IT" : "ĐẠI HỌC VĂN LANG • KHOA CNTT"}</div>
           <img src="${c.qrDataUrl}" alt="${c.studentCode}" />
           <div class="name">${c.fullName}</div>
-          <div class="code">MSSV: ${c.studentCode}</div>
+          <div class="code">${lang === "en" ? "Student ID" : "MSSV"}: ${c.studentCode}</div>
           <div class="meta">${c.className}</div>
         </div>
       `
@@ -259,7 +262,7 @@ export default function StudentBulkImportModal({
       <html>
       <head>
         <meta charset="utf-8" />
-        <title>In Thẻ QR Sinh Viên VLU</title>
+          <title>${lang === "en" ? "Print VLU Student QR Cards" : "In Thẻ QR Sinh Viên VLU"}</title>
         <style>
           body { font-family: Arial, sans-serif; margin: 16px; color: #111827; }
           .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -288,7 +291,7 @@ export default function StudentBulkImportModal({
           <div className="flex items-center gap-2 text-rose-700">
             <FileSpreadsheet className="h-5 w-5" />
             <h3 className="font-bold text-sm">
-              Nhập danh sách PDF / Excel & cấp phát thẻ QR
+              {copy.heading}
             </h3>
           </div>
           <button
@@ -313,14 +316,14 @@ export default function StudentBulkImportModal({
               <div className="bg-gray-50 border-2 border-dashed border-gray-300 hover:border-rose-400 rounded-2xl p-8 text-center transition">
                 <Upload className="h-10 w-10 text-rose-500 mx-auto mb-3" />
                 <div className="font-bold text-gray-800 text-sm mb-1">
-                  Chọn tệp danh sách sinh viên (.pdf, .xlsx, .xls, .csv)
+                  {copy.fileHint}
                 </div>
                 <p className="text-gray-500 mb-4 max-w-md mx-auto leading-relaxed">
-                  Hệ thống tự động nhận diện cột MSSV, Họ tên, Lớp và Email. Bạn sẽ được xem trước và chỉnh sửa lại trước khi lưu & gửi mã QR.
+                  {copy.description}
                 </p>
                 <div className="flex items-center justify-center gap-3 flex-wrap">
                   <label className="px-4 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-semibold cursor-pointer shadow-xs transition">
-                    {parsing ? "Đang phân tích tệp..." : "Chọn tệp từ máy tính"}
+                    {parsing ? copy.parsing : copy.chooseFile}
                     <input
                       type="file"
                       accept=".pdf,.xlsx,.xls,.csv"
@@ -338,7 +341,7 @@ export default function StudentBulkImportModal({
                     className="px-4 py-2.5 bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-xl font-semibold flex items-center gap-1.5 transition"
                   >
                     <Download className="h-3.5 w-3.5 text-emerald-600" />
-                    Tải file Excel mẫu
+                    {copy.sample}
                   </button>
                 </div>
               </div>
@@ -350,10 +353,10 @@ export default function StudentBulkImportModal({
               <div className="flex items-center justify-between flex-wrap gap-3 bg-gray-50 border border-gray-200 rounded-xl p-3">
                 <div>
                   <span className="font-bold text-gray-800">
-                    Đã trích xuất {previewList.length} sinh viên
+                    {copy.extracted} {previewList.length} {copy.students}
                   </span>
                   <span className="text-gray-500 ml-2">
-                    (Có thể bấm trực tiếp vào ô để sửa trước khi lưu)
+                    ({copy.editHint})
                   </span>
                 </div>
                 <button
@@ -362,7 +365,7 @@ export default function StudentBulkImportModal({
                   disabled={processing}
                   className="text-rose-600 hover:underline font-medium"
                 >
-                  Chọn lại tệp khác
+                  {copy.chooseAnother}
                 </button>
               </div>
 
@@ -371,11 +374,11 @@ export default function StudentBulkImportModal({
                   <thead className="bg-gray-50 text-gray-500 border-b border-gray-200 sticky top-0">
                     <tr>
                       <th className="py-2 px-3">MSSV</th>
-                      <th className="py-2 px-3">Họ và tên</th>
-                      <th className="py-2 px-3">Lớp</th>
+                      <th className="py-2 px-3">{copy.name}</th>
+                      <th className="py-2 px-3">{copy.className}</th>
                       <th className="py-2 px-3">Email</th>
-                      <th className="py-2 px-3">Trạng thái</th>
-                      <th className="py-2 px-3 text-right">Xóa</th>
+                      <th className="py-2 px-3">{copy.status}</th>
+                      <th className="py-2 px-3 text-right">{copy.delete}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -412,11 +415,11 @@ export default function StudentBulkImportModal({
                         <td className="py-1.5 px-3 whitespace-nowrap">
                           {row.existsInDb ? (
                             <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-semibold">
-                              Cập nhật
+                              {copy.update}
                             </span>
                           ) : (
                             <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold">
-                              Tạo mới
+                              {copy.create}
                             </span>
                           )}
                         </td>
@@ -445,19 +448,19 @@ export default function StudentBulkImportModal({
                       className="rounded border-gray-300 text-rose-600 focus:ring-rose-500"
                     />
                     <Mail className="h-3.5 w-3.5 text-rose-500" />
-                    Tự động gửi thẻ QR cá nhân vào email của từng sinh viên
+                    {copy.autoSend}
                   </label>
 
                   <div className="flex items-center gap-2">
-                    <span className="text-gray-600">Hiệu lực QR:</span>
+                    <span className="text-gray-600">{copy.qrValidity}</span>
                     <select
                       value={ttlDays}
                       onChange={(e) => setTtlDays(Number(e.target.value))}
                       className="bg-white border border-gray-200 rounded-lg px-2.5 py-1 text-gray-800 font-medium"
                     >
-                      <option value={90}>90 ngày (1 học kỳ)</option>
-                      <option value={180}>180 ngày (1 năm)</option>
-                      <option value={0}>Không hết hạn</option>
+                      <option value={90}>{t.studentQr.days90}</option>
+                      <option value={180}>{t.studentQr.days180}</option>
+                      <option value={0}>{t.studentQr.noExpiry}</option>
                     </select>
                   </div>
                 </div>
@@ -486,19 +489,18 @@ export default function StudentBulkImportModal({
                 <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <div className="font-bold text-sm">
-                    Hoàn tất nhập {summary.savedCount} sinh viên & tạo {summary.cards.length} thẻ QR!
+                    {lang === "en" ? `Imported ${summary.savedCount} students and created ${summary.cards.length} QR cards!` : `Hoàn tất nhập ${summary.savedCount} sinh viên & tạo ${summary.cards.length} thẻ QR!`}
                   </div>
                   {autoSendEmail && (
                     <div>
-                      Đã gửi thành công:{" "}
+                      {copy.sent}{" "}
                       <strong>
                         {summary.emailedCount}/{summary.savedCount}
                       </strong>{" "}
                       email.
                       {summary.emailedCount === 0 && summary.emailNotice && (
                         <div className="text-amber-700 mt-1">
-                          Lưu ý cấu hình gửi mail: {summary.emailNotice} Bạn vẫn có thể bấm{" "}
-                          <strong>In A4 thẻ QR</strong> ngay bên dưới!
+                          {copy.emailNotice} {lang === "en" ? "Email service is not configured. You can still print the QR cards below." : `${summary.emailNotice} Bạn vẫn có thể in thẻ QR ở bên dưới!`}
                         </div>
                       )}
                     </div>
@@ -513,7 +515,7 @@ export default function StudentBulkImportModal({
                   className="px-4 py-2.5 bg-gray-900 hover:bg-black text-white rounded-xl font-semibold flex items-center gap-2 shadow-xs"
                 >
                   <Printer className="h-4 w-4" />
-                  In A4 toàn bộ {summary.cards.length} thẻ QR
+                  {copy.printAll} ({summary.cards.length})
                 </button>
               </div>
             </div>
@@ -529,7 +531,7 @@ export default function StudentBulkImportModal({
                 disabled={processing}
                 className="px-4 py-2 bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 rounded-xl font-medium"
               >
-                Hủy
+                {copy.cancel}
               </button>
               <button
                 type="button"
@@ -538,10 +540,10 @@ export default function StudentBulkImportModal({
                 className="px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-semibold shadow-xs disabled:opacity-50"
               >
                 {processing
-                  ? "Đang xử lý..."
+                  ? copy.processing
                   : autoSendEmail
-                  ? `Lưu & gửi mail (${previewList.length} SV)`
-                  : `Lưu & tạo QR (${previewList.length} SV)`}
+                  ? `${copy.saveSend} (${previewList.length})`
+                  : `${copy.saveCreate} (${previewList.length})`}
               </button>
             </>
           )}
@@ -551,7 +553,7 @@ export default function StudentBulkImportModal({
               onClick={onClose}
               className="px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-800 rounded-xl font-semibold"
             >
-              Đóng
+              {copy.close}
             </button>
           )}
         </div>

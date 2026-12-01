@@ -96,11 +96,18 @@ function getLogStatusLabel(log: any, t: any): string {
   return t.dashboard.completed;
 }
 
-function getLogDurationLabel(log: any): string {
-  if (log?.isValidSession) {
-    return log.durationText && log.durationText !== "--" ? log.durationText : "—";
-  }
-  return "—";
+function getLogDurationLabel(log: any, t: any, lang: "vi" | "en"): string {
+  if (log?.isValidSession === false || !log?.checkInTime) return "—";
+  const start = new Date(log.checkInTime).getTime();
+  const end = log.checkOutTime ? new Date(log.checkOutTime).getTime() : Date.now();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return "—";
+  const totalSeconds = Math.floor((end - start) / 1000);
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  if (hours > 0) return `${hours} ${t.dashboard.hoursUnit} ${minutes} ${t.dashboard.minutesUnit}`;
+  if (minutes > 0) return `${minutes} ${t.dashboard.minutesUnit} ${seconds} ${t.dashboard.secondsUnit}`;
+  return `${seconds} ${t.dashboard.secondsUnit}`;
 }
 
 function getLogCheckOutLabel(log: any): string {
@@ -216,7 +223,7 @@ function LogStatusBadge({ log }: { log: any }) {
 }
 
 function DashboardContent() {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [data, setData] = useState<any>(null);
@@ -237,7 +244,8 @@ function DashboardContent() {
   const [manualDate, setManualDate] = useState(new Date().toISOString().slice(0, 10));
   const [manualInTime, setManualInTime] = useState("08:00");
   const [manualOutTime, setManualOutTime] = useState("12:00");
-  const [manualNote, setManualNote] = useState("Quên thẻ sinh viên");
+  const [manualNote, setManualNote] = useState(t.dashboard.forgotCardNote);
+  const previousDefaultManualNote = useRef(t.dashboard.forgotCardNote);
   const [manualSubmitting, setManualSubmitting] = useState(false);
   const [adjustmentLog, setAdjustmentLog] = useState<any | null>(null);
   const [adjustmentCheckOutTime, setAdjustmentCheckOutTime] = useState("");
@@ -248,6 +256,11 @@ function DashboardContent() {
 
   // Modal phóng to ảnh Snapshot
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+
+  useEffect(() => {
+    setManualNote((current) => current === previousDefaultManualNote.current ? t.dashboard.forgotCardNote : current);
+    previousDefaultManualNote.current = t.dashboard.forgotCardNote;
+  }, [t.dashboard.forgotCardNote]);
 
   const loadDashboard = async () => {
     try {
@@ -271,7 +284,7 @@ function DashboardContent() {
   }, []);
 
   const handleForceCheckout = async (logId: string, studentName: string) => {
-    if (!confirm(`Xác nhận Check-out kết thúc lượt trực cho sinh viên ${studentName}?`)) return;
+    if (!confirm(`${t.dashboard.checkoutConfirm} ${studentName}?`)) return;
     try {
       const res = await fetch(getAssetPath("/api/attendance/scan"), {
         method: "PATCH",
@@ -280,21 +293,21 @@ function DashboardContent() {
       });
       const resData = await res.json();
       if (resData.success) {
-        setActionMessage(resData.message);
+        setActionMessage(t.dashboard.checkoutSuccess);
         setTimeout(() => setActionMessage(null), 4000);
         loadDashboard();
       } else {
-        alert("Lỗi: " + resData.message);
+        alert(t.dashboard.requestError);
       }
     } catch (err: any) {
-      alert("Lỗi kết nối: " + err.message);
+      alert(t.dashboard.connectionError);
     }
   };
 
   const handleManualAttendanceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualStudentCode.trim() || !manualDate || !manualInTime) {
-      alert("Vui lòng nhập đầy đủ MSSV, ngày và giờ vào!");
+      alert(t.dashboard.requiredManualFields);
       return;
     }
 
@@ -313,16 +326,16 @@ function DashboardContent() {
       });
       const resData = await res.json();
       if (resData.success) {
-        setActionMessage(resData.message);
+        setActionMessage(t.dashboard.manualSuccess);
         setTimeout(() => setActionMessage(null), 4000);
         setShowManualModal(false);
         setManualStudentCode("");
         loadDashboard();
       } else {
-        alert("Lỗi: " + resData.message);
+        alert(t.dashboard.requestError);
       }
     } catch (err: any) {
-      alert("Lỗi kết nối: " + err.message);
+      alert(t.dashboard.connectionError);
     } finally {
       setManualSubmitting(false);
     }
@@ -375,15 +388,15 @@ function DashboardContent() {
       });
       const response = await res.json();
       if (!res.ok || !response.success) {
-        throw new Error(response.message || t.dashboard.adjustmentFailed);
+        throw new Error(t.dashboard.adjustmentFailed);
       }
 
       setAdjustmentLog(null);
-      setActionMessage(response.message || t.dashboard.adjustmentSuccess);
+      setActionMessage(t.dashboard.adjustmentSuccess);
       setTimeout(() => setActionMessage(null), 4000);
       await loadDashboard();
     } catch (error: any) {
-      setAdjustmentError(error.message || t.dashboard.adjustmentFailed);
+      setAdjustmentError(t.dashboard.adjustmentFailed);
     } finally {
       setAdjustmentSubmitting(false);
     }
@@ -392,14 +405,15 @@ function DashboardContent() {
   // XUẤT FILE EXCEL (.xlsx) 2 SHEET: THỐNG KÊ TỔNG HỢP & NHẬT KÝ RA VÀO
   const handleExportExcel = () => {
     if (!data || !data.allLogs) return;
+    const copy = t.dashboard.excel;
 
     // Helper phân loại đối tượng: Giảng viên, Khách vãng lai hoặc Sinh viên
     const getRoleCategory = (code: string = "", className: string = "") => {
       const c = (code || "").toUpperCase();
       const cls = (className || "").toUpperCase();
-      if (c.startsWith("GV") || cls.includes("GIANGVIEN") || cls.includes("CANBO") || cls.includes("GIẢNG VIÊN")) return "Giảng viên";
-      if (c.startsWith("KHACH") || cls.includes("KHACH") || cls.includes("LANGLAI") || cls.includes("KHÁCH")) return "Khách vãng lai";
-      return "Sinh viên";
+      if (c.startsWith("GV") || cls.includes("GIANGVIEN") || cls.includes("CANBO") || cls.includes("GIẢNG VIÊN")) return copy.roleLecturer;
+      if (c.startsWith("KHACH") || cls.includes("KHACH") || cls.includes("VANGLAI") || cls.includes("KHÁCH")) return copy.roleGuest;
+      return copy.roleStudent;
     };
 
     // Helper định dạng phương thức quét
@@ -407,42 +421,42 @@ function DashboardContent() {
       switch (method) {
         case "DYNAMIC_QR":
         case "WEBCAM":
-          return "Mã QR";
+          return copy.qr;
         case "USB_SCANNER":
-          return "Đầu đọc Barcode USB";
+          return copy.usbScanner;
         case "MANUAL":
-          return "Điểm danh bổ sung (Thủ công)";
+          return copy.manual;
         default:
-          return method || "Trạm quét";
+          return method || copy.station;
       }
     };
 
     // Helper trạng thái lượt ra/vào
     const formatLogStatus = (log: any) => {
-      if (log.attendanceStatus === "MISSING_CHECKOUT") return "Quên check-out";
-      if (!log.checkOutTime) return "Đang có mặt tại phòng";
-      if (log.attendanceStatus === "LATE") return "Đi trễ (Đã ra)";
-      if (log.attendanceStatus === "EARLY_LEAVE") return "Về sớm";
-      if (log.attendanceStatus === "ADJUSTED") return "Đã chỉnh sửa giờ ra";
-      if (!log.isValidSession) return "Chưa hợp lệ (Cần kiểm tra)";
-      return "Hoàn thành (Đúng giờ)";
+      if (log.attendanceStatus === "MISSING_CHECKOUT") return copy.missingCheckout;
+      if (!log.checkOutTime) return copy.present;
+      if (log.attendanceStatus === "LATE") return copy.late;
+      if (log.attendanceStatus === "EARLY_LEAVE") return copy.earlyLeave;
+      if (log.attendanceStatus === "ADJUSTED") return copy.adjusted;
+      if (!log.isValidSession) return copy.needsReview;
+      return copy.completed;
     };
 
     // SHEET 1: TỔNG HỢP THEO NGƯỜI
     const studentSummaryData = (data.studentStats || []).map((sv: any, idx: number) => {
       const roleCat = getRoleCategory(sv.studentCode, sv.className);
       return {
-        STT: idx + 1,
-        "Họ và tên": sv.fullName || "Chưa có tên",
-        "Mã định danh / MSSV": sv.studentCode,
-        "Đối tượng": roleCat,
-        "Lớp / Đơn vị": sv.className || (roleCat === "Giảng viên" ? "Khoa CNTT" : roleCat === "Khách vãng lai" ? "Khách ngoài" : "CNTT"),
-        "Số điện thoại": sv.phone || "—",
-        "Email": sv.email || "—",
-        "Tổng số lượt": sv.totalShifts || 0,
-        "Lượt hoàn thành": sv.completedShifts || 0,
-        "Tổng thời lượng (giờ)": sv.totalHours || 0,
-        "Lần có mặt gần nhất": sv.lastDutyDate || "—",
+        [copy.columns.number]: idx + 1,
+        [copy.columns.fullName]: sv.fullName || copy.unnamed,
+        [copy.columns.identifier]: sv.studentCode,
+        [copy.columns.category]: roleCat,
+        [copy.columns.class]: sv.className || (roleCat === copy.roleLecturer ? copy.department : roleCat === copy.roleGuest ? copy.outsideGuest : copy.itClass),
+        [copy.columns.phone]: sv.phone || "—",
+        [copy.columns.email]: sv.email || "—",
+        [copy.columns.totalVisits]: sv.totalShifts || 0,
+        [copy.columns.completedVisits]: sv.completedShifts || 0,
+        [copy.columns.totalHours]: sv.totalHours || 0,
+        [copy.columns.mostRecent]: sv.lastDutyDate || "—",
       };
     });
 
@@ -452,17 +466,17 @@ function DashboardContent() {
     const totalHoursCount = Math.round((data.studentStats || []).reduce((acc: number, s: any) => acc + (s.totalHours || 0), 0) * 10) / 10;
 
     studentSummaryData.push({
-      STT: "" as any,
-      "Họ và tên": `TỔNG CỘNG (${totalPeople} người)`,
-      "Mã định danh / MSSV": "",
-      "Đối tượng": "",
-      "Lớp / Đơn vị": "",
-      "Số điện thoại": "",
-      "Email": "",
-      "Tổng số lượt": totalShiftsCount,
-      "Lượt hoàn thành": totalCompletedCount,
-      "Tổng thời lượng (giờ)": totalHoursCount,
-      "Lần có mặt gần nhất": "",
+      [copy.columns.number]: "" as any,
+      [copy.columns.fullName]: `${copy.total} (${totalPeople} ${copy.people})`,
+      [copy.columns.identifier]: "",
+      [copy.columns.category]: "",
+      [copy.columns.class]: "",
+      [copy.columns.phone]: "",
+      [copy.columns.email]: "",
+      [copy.columns.totalVisits]: totalShiftsCount,
+      [copy.columns.completedVisits]: totalCompletedCount,
+      [copy.columns.totalHours]: totalHoursCount,
+      [copy.columns.mostRecent]: "",
     });
 
     // SHEET 2: NHẬT KÝ CHI TIẾT RA VÀO
@@ -470,18 +484,18 @@ function DashboardContent() {
       const roleCat = getRoleCategory(log.studentCode, log.className);
       const isStillInLab = !log.checkOutTime && log.attendanceStatus !== "MISSING_CHECKOUT";
       return {
-        STT: idx + 1,
-        "Họ và tên": log.studentName || "Chưa có tên",
-        "Mã định danh / MSSV": log.studentCode,
-        "Đối tượng": roleCat,
-        "Lớp / Đơn vị": log.className || (roleCat === "Giảng viên" ? "Khoa CNTT" : roleCat === "Khách vãng lai" ? "Khách ngoài" : "CNTT"),
-        "Ca trực": log.shiftName || "Ca trực chuẩn",
-        "Ngày": formatLabDate(log.checkInTime || log.dutyDate),
-        "Giờ vào": log.checkInTime ? formatLabTime(log.checkInTime) : "—",
-        "Giờ ra": isStillInLab ? "Đang có mặt" : getLogCheckOutLabel(log),
-        "Thời lượng": isStillInLab ? "Đang ở Lab" : getLogDurationLabel(log),
-        "Phương thức quét": formatMethod(log.scanMethod),
-        "Trạng thái": formatLogStatus(log),
+        [copy.columns.number]: idx + 1,
+        [copy.columns.fullName]: log.studentName || copy.unnamed,
+        [copy.columns.identifier]: log.studentCode,
+        [copy.columns.category]: roleCat,
+        [copy.columns.class]: log.className || (roleCat === copy.roleLecturer ? copy.department : roleCat === copy.roleGuest ? copy.outsideGuest : copy.itClass),
+        [copy.columns.shift]: log.shiftName || copy.defaultShift,
+        [copy.columns.date]: formatLabDate(log.checkInTime || log.dutyDate),
+        [copy.columns.checkIn]: log.checkInTime ? formatLabTime(log.checkInTime) : "—",
+        [copy.columns.checkOut]: isStillInLab ? copy.inLab : getLogCheckOutLabel(log),
+        [copy.columns.duration]: isStillInLab ? copy.inLabDuration : getLogDurationLabel(log, t, lang),
+        [copy.columns.method]: formatMethod(log.scanMethod),
+        [copy.columns.status]: formatLogStatus(log),
       };
     });
 
@@ -501,7 +515,7 @@ function DashboardContent() {
       { wch: 22 }, // Tổng thời lượng (giờ)
       { wch: 20 }, // Lần có mặt gần nhất
     ];
-    XLSX.utils.book_append_sheet(workbook, wsSummary, "TongHop_TheoNguoi");
+    XLSX.utils.book_append_sheet(workbook, wsSummary, copy.summarySheet);
 
     const wsDetails = XLSX.utils.json_to_sheet(detailedLogsData);
     wsDetails["!cols"] = [
@@ -518,7 +532,7 @@ function DashboardContent() {
       { wch: 24 }, // Phương thức quét
       { wch: 24 }, // Trạng thái
     ];
-    XLSX.utils.book_append_sheet(workbook, wsDetails, "NhatKy_RaVao");
+    XLSX.utils.book_append_sheet(workbook, wsDetails, copy.logSheet);
 
     XLSX.writeFile(
       workbook,
@@ -710,7 +724,7 @@ function DashboardContent() {
             <button
               onClick={handlePrintReport}
               className="px-3 py-2 bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition"
-              title="In Báo Cáo A4 Chuẩn Khoa"
+              title={t.dashboard.reportTitle}
             >
               <Printer className="h-4 w-4 text-gray-500" />
               <span>{t.dashboard.printBtn}</span>
@@ -727,7 +741,7 @@ function DashboardContent() {
             <button
               onClick={() => loadDashboard()}
               className="p-2 bg-white border border-gray-200 hover:bg-gray-100 text-gray-600 rounded-xl text-xs transition"
-              title="Làm mới dữ liệu"
+              title={t.dashboard.refreshTitle}
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin text-rose-500" : ""}`} />
             </button>
@@ -737,8 +751,8 @@ function DashboardContent() {
         {/* TIÊU ĐỀ KHI IN ẤN CHUẨN VLU (Chỉ hiện khi in) */}
         <div className="hidden print:block text-center border-b pb-4 mb-4">
           <div className="text-sm font-bold uppercase">Trường Đại Học Văn Lang • Khoa Công Nghệ Thông Tin</div>
-          <h2 className="text-xl font-bold uppercase mt-1">BẢNG THỐNG KÊ RA VÀO PHÒNG LAB</h2>
-          <div className="text-xs text-gray-500 mt-1">Ngày lập báo cáo: {new Date().toLocaleDateString("vi-VN")}</div>
+          <h2 className="text-xl font-bold uppercase mt-1">{t.dashboard.printTitle}</h2>
+          <div className="text-xs text-gray-500 mt-1">{t.dashboard.reportDate} {new Date().toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US")}</div>
         </div>
 
         {/* THÔNG BÁO HÀNH ĐỘNG */}
@@ -832,7 +846,7 @@ function DashboardContent() {
                         <div className="font-mono text-xs text-gray-600">{sv.studentCode}</div>
                         <div className="mt-1 flex items-center gap-1 text-xs font-semibold text-emerald-800">
                           <Clock className="h-3.5 w-3.5" />
-                          <span>{t.dashboard.checkInTime}: {new Date(sv.checkInTime).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} · {sv.duration}</span>
+                          <span>{t.dashboard.checkInTime}: {new Date(sv.checkInTime).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })} · {getLogDurationLabel(sv, t, lang)}</span>
                         </div>
                         {sv.isStale && (
                           <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -901,20 +915,20 @@ function DashboardContent() {
                     <div className="rounded-lg border border-gray-100 bg-gray-50 p-2">
                       <span className="block text-xs text-gray-600">{t.dashboard.checkInTime}</span>
                       <span className="font-mono text-sm font-bold text-emerald-700">
-                        {latestLog.checkInTime ? new Date(latestLog.checkInTime).toLocaleTimeString("vi-VN") : "--:--"}
+                        {latestLog.checkInTime ? new Date(latestLog.checkInTime).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US") : "--:--"}
                       </span>
                     </div>
                     <div className="rounded-lg border border-gray-100 bg-gray-50 p-2">
                       <span className="block text-xs text-gray-600">{t.dashboard.checkOutTime}</span>
                       <span className="font-mono text-sm font-bold text-gray-700">
-                        {latestLog.checkOutTime ? new Date(latestLog.checkOutTime).toLocaleTimeString("vi-VN") : "--:--"}
+                        {latestLog.checkOutTime ? new Date(latestLog.checkOutTime).toLocaleTimeString(lang === "vi" ? "vi-VN" : "en-US") : "--:--"}
                       </span>
                     </div>
                   </div>
                   {latestLog.durationText && latestLog.durationText !== "--" && (
                     <div className="flex items-center justify-between gap-2 rounded-lg border border-gray-100 bg-gray-50 p-2 text-xs text-gray-700">
                       <span>{t.dashboard.duration}:</span>
-                      <span className="font-mono font-bold">{latestLog.durationText}</span>
+                      <span className="font-mono font-bold">{getLogDurationLabel(latestLog, t, lang)}</span>
                     </div>
                   )}
                 </div>
@@ -1049,7 +1063,7 @@ function DashboardContent() {
                         <td className="whitespace-nowrap px-3 py-3 text-gray-700">{formatLabDate(log.checkInTime || log.dutyDate)}</td>
                         <td className="whitespace-nowrap px-3 py-3 font-mono font-semibold text-emerald-700">{log.checkInTime ? formatLabTime(log.checkInTime) : "—"}</td>
                         <td className="whitespace-nowrap px-3 py-3 font-mono font-semibold text-gray-700"><CheckOutTimeDisplay log={log} /></td>
-                        <td title={getLogDurationHint(log, t)} className="whitespace-nowrap px-3 py-3 font-medium text-gray-800">{getLogDurationLabel(log)}</td>
+                        <td title={getLogDurationHint(log, t)} className="whitespace-nowrap px-3 py-3 font-medium text-gray-800">{getLogDurationLabel(log, t, lang)}</td>
                         <td className="w-36 whitespace-nowrap px-3 py-3 text-center">
                           <div className="inline-flex flex-col items-center gap-2">
                             <LogStatusBadge log={log} />
@@ -1167,7 +1181,7 @@ function DashboardContent() {
                                         <td className="whitespace-nowrap px-3 py-2">{formatLabDate(log.checkInTime || log.dutyDate)}</td>
                                         <td className="whitespace-nowrap px-3 py-2 font-mono">{log.checkInTime ? formatLabTime(log.checkInTime) : "—"}</td>
                                         <td className="whitespace-nowrap px-3 py-2 font-mono"><CheckOutTimeDisplay log={log} /></td>
-                                        <td title={getLogDurationHint(log, t)} className="whitespace-nowrap px-3 py-2">{getLogDurationLabel(log)}</td>
+                                        <td title={getLogDurationHint(log, t)} className="whitespace-nowrap px-3 py-2">{getLogDurationLabel(log, t, lang)}</td>
                                         <td className="whitespace-nowrap px-3 py-2"><LogStatusBadge log={log} /></td>
                                       </tr>
                                     ))}
@@ -1252,7 +1266,7 @@ function DashboardContent() {
                         <td className="px-2 py-1.5">{formatLabDate(log.checkInTime || log.dutyDate)}</td>
                         <td className="px-2 py-1.5">{log.checkInTime ? formatLabTime(log.checkInTime) : "—"}</td>
                         <td className="px-2 py-1.5"><CheckOutTimeDisplay log={log} /></td>
-                        <td title={getLogDurationHint(log, t)} className="px-2 py-1.5">{getLogDurationLabel(log)}</td>
+                        <td title={getLogDurationHint(log, t)} className="px-2 py-1.5">{getLogDurationLabel(log, t, lang)}</td>
                         <td className="whitespace-nowrap px-2 py-1.5"><LogStatusBadge log={log} /></td>
                       </tr>
                     ))}
@@ -1265,9 +1279,9 @@ function DashboardContent() {
         {/* XÁC NHẬN KHI IN ẤN A4 (TINH GỌN) */}
         <div className="hidden print:flex justify-end pt-8 pr-12 text-xs">
           <div className="text-center">
-            <div className="text-gray-500">Ngày in: {new Date().toLocaleDateString("vi-VN")}</div>
-            <div className="font-bold mt-2">Người lập bảng</div>
-            <div className="mt-14 font-semibold">(Ký và ghi rõ họ tên)</div>
+            <div className="text-gray-500">{t.dashboard.printedDate} {new Date().toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US")}</div>
+            <div className="font-bold mt-2">{t.dashboard.preparedBy}</div>
+            <div className="mt-14 font-semibold">{t.dashboard.signature}</div>
           </div>
         </div>
 
@@ -1289,14 +1303,14 @@ function DashboardContent() {
                 <PlusCircle className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-gray-900">Điểm danh bổ sung thủ công</h3>
-                <p className="text-xs text-gray-400">Dành cho sinh viên quên mang thẻ hoặc thẻ bị lỗi</p>
+                <h3 className="text-base font-bold text-gray-900">{t.dashboard.manualTitle}</h3>
+                <p className="text-xs text-gray-400">{t.dashboard.manualDescription}</p>
               </div>
             </div>
 
             <form onSubmit={handleManualAttendanceSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label className="text-gray-700 font-semibold block mb-1">Mã số sinh viên (MSSV) *</label>
+                <label className="text-gray-700 font-semibold block mb-1">{t.dashboard.manualStudentCode}</label>
                 <input
                   type="text"
                   required
@@ -1308,7 +1322,7 @@ function DashboardContent() {
               </div>
 
               <div>
-                <label className="text-gray-700 font-semibold block mb-1">Ngày trực *</label>
+                <label className="text-gray-700 font-semibold block mb-1">{t.dashboard.dutyDate}</label>
                 <input
                   type="date"
                   required
@@ -1320,28 +1334,28 @@ function DashboardContent() {
 
               {/* GỢI Ý CHỌN NHANH KHUNG GIỜ PHÒNG LAB */}
               <div className="bg-gray-50 border border-gray-100 rounded-lg p-2.5 space-y-1.5">
-                <span className="text-[11px] font-semibold text-gray-500 block">Chọn nhanh khung giờ phòng Lab:</span>
+                <span className="text-[11px] font-semibold text-gray-500 block">{t.dashboard.quickTimeRange}</span>
                 <div className="flex flex-wrap gap-1.5">
                   <button
                     type="button"
                     onClick={() => { setManualInTime("08:00"); setManualOutTime("12:00"); }}
                     className="px-2.5 py-1 rounded bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 border border-gray-200 text-[11px] font-medium text-gray-700 transition"
                   >
-                    Buổi sáng (08:00 - 12:00)
+                    {t.dashboard.morning} (08:00 - 12:00)
                   </button>
                   <button
                     type="button"
                     onClick={() => { setManualInTime("13:00"); setManualOutTime("17:00"); }}
                     className="px-2.5 py-1 rounded bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 border border-gray-200 text-[11px] font-medium text-gray-700 transition"
                   >
-                    Buổi chiều (13:00 - 17:00)
+                    {t.dashboard.afternoon} (13:00 - 17:00)
                   </button>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-gray-700 font-semibold block mb-1">Giờ vào *</label>
+                  <label className="text-gray-700 font-semibold block mb-1">{t.dashboard.checkInRequired}</label>
                   <input
                     type="time"
                     required
@@ -1351,7 +1365,7 @@ function DashboardContent() {
                   />
                 </div>
                 <div>
-                  <label className="text-gray-700 font-semibold block mb-1">Giờ ra (tùy chọn)</label>
+                  <label className="text-gray-700 font-semibold block mb-1">{t.dashboard.checkOutTime} {t.dashboard.optional}</label>
                   <input
                     type="time"
                     value={manualOutTime}
@@ -1362,12 +1376,12 @@ function DashboardContent() {
               </div>
 
               <div>
-                <label className="text-gray-700 font-semibold block mb-1">Lý do ghi nhận bổ sung</label>
+                <label className="text-gray-700 font-semibold block mb-1">{t.dashboard.adjustmentReasonInput}</label>
                 <input
                   type="text"
                   value={manualNote}
                   onChange={(e) => setManualNote(e.target.value)}
-                  placeholder="vd: Quên mang thẻ SV, có xác nhận của GVHD"
+                  placeholder={t.dashboard.adjustmentReasonExample}
                   className="w-full bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-rose-400"
                 />
               </div>
@@ -1378,14 +1392,14 @@ function DashboardContent() {
                   onClick={() => setShowManualModal(false)}
                   className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-semibold"
                 >
-                  Hủy
+                  {t.dashboard.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={manualSubmitting}
                   className="px-4 py-2 bg-rose-500 hover:bg-rose-600 disabled:opacity-40 text-white rounded-lg font-semibold transition"
                 >
-                  {manualSubmitting ? "Đang lưu..." : "Xác nhận điểm danh"}
+                  {manualSubmitting ? t.dashboard.savingAttendance : t.dashboard.confirmAttendance}
                 </button>
               </div>
             </form>

@@ -14,9 +14,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { useLanguage } from "@/lib/language-context";
 
 function IncidentsContent() {
   const { user, role } = useAuth();
+  const { lang, t } = useLanguage();
   const [incidents, setIncidents] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -58,14 +60,14 @@ function IncidentsContent() {
   };
 
   const handleDeleteIncident = async (id: string) => {
-    if (!confirm("Bạn có chắc chắn muốn xóa phiếu báo hỏng này?")) return;
+    if (!confirm(t.incidents.confirmDelete)) return;
     try {
       const res = await fetch(`/api/incidents?id=${id}`, { method: "DELETE" });
       const data = await res.json();
       if (data.success) {
         loadIncidents();
       } else {
-        alert("Lỗi: " + data.message);
+        alert(lang === "en" ? "Unable to delete the incident." : "Lỗi: " + data.message);
       }
     } catch (e) {
       console.error(e);
@@ -89,10 +91,10 @@ function IncidentsContent() {
             <div>
               <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
                 <AlertTriangle className="h-6 w-6 text-rose-600" />
-                QUẢN LÝ SỰ CỐ & BẢO TRÌ THIẾT BỊ PHÒNG LAB
+                {t.incidents.title}
               </h1>
               <p className="text-xs text-gray-500">
-                Phiếu sự cố được ghi nhận tự động bằng Smart Barcode Router tại Trạm Quét Kiosk
+                {t.incidents.subtitle}
               </p>
             </div>
           </div>
@@ -108,7 +110,7 @@ function IncidentsContent() {
                 : "bg-white border-gray-200 hover:border-gray-300"
             }`}
           >
-            <div className="text-xs font-semibold text-gray-500 uppercase">Tổng phiếu sự cố</div>
+            <div className="text-xs font-semibold text-gray-500 uppercase">{t.incidents.total}</div>
             <div className="text-2xl font-bold text-gray-900 font-mono mt-1">{incidents.length}</div>
           </div>
 
@@ -120,7 +122,7 @@ function IncidentsContent() {
                 : "bg-white border-gray-200 hover:border-rose-300"
             }`}
           >
-            <div className="text-xs font-semibold text-rose-700 uppercase">Chờ xử lý (OPEN)</div>
+            <div className="text-xs font-semibold text-rose-700 uppercase">{t.incidents.open} (OPEN)</div>
             <div className="text-2xl font-bold text-rose-600 font-mono mt-1">
               {incidents.filter((i) => i.incidentStatus === "OPEN").length}
             </div>
@@ -134,7 +136,7 @@ function IncidentsContent() {
                 : "bg-white border-gray-200 hover:border-amber-300"
             }`}
           >
-            <div className="text-xs font-semibold text-amber-700 uppercase">Đang sửa chữa</div>
+            <div className="text-xs font-semibold text-amber-700 uppercase">{t.incidents.inProgress}</div>
             <div className="text-2xl font-bold text-amber-600 font-mono mt-1">
               {incidents.filter((i) => i.incidentStatus === "IN_PROGRESS").length}
             </div>
@@ -148,7 +150,7 @@ function IncidentsContent() {
                 : "bg-white border-gray-200 hover:border-emerald-300"
             }`}
           >
-            <div className="text-xs font-semibold text-emerald-700 uppercase">Đã khắc phục</div>
+            <div className="text-xs font-semibold text-emerald-700 uppercase">{t.incidents.resolved}</div>
             <div className="text-2xl font-bold text-emerald-600 font-mono mt-1">
               {incidents.filter((i) => i.incidentStatus === "RESOLVED").length}
             </div>
@@ -162,7 +164,7 @@ function IncidentsContent() {
               <Search className="h-4 w-4 text-gray-400 absolute left-3 top-2.5" />
               <input
                 type="text"
-                placeholder="Tìm theo tiêu đề lỗi hoặc mã vạch máy..."
+                placeholder={t.incidents.search}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full bg-white border border-gray-300 rounded-lg pl-9 pr-4 py-2 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-red-500 shadow-sm"
@@ -176,10 +178,10 @@ function IncidentsContent() {
                 onChange={(e) => setStatusFilter(e.target.value)}
                 className="bg-transparent text-gray-800 font-medium focus:outline-none cursor-pointer"
               >
-                <option value="ALL">Tất cả trạng thái</option>
-                <option value="OPEN">Chờ xử lý (OPEN)</option>
-                <option value="IN_PROGRESS">Đang sửa chữa</option>
-                <option value="RESOLVED">Đã khắc phục</option>
+                <option value="ALL">{t.incidents.allStatuses}</option>
+                <option value="OPEN">{t.incidents.open} (OPEN)</option>
+                <option value="IN_PROGRESS">{t.incidents.inProgress}</option>
+                <option value="RESOLVED">{t.incidents.resolved}</option>
               </select>
             </div>
           </div>
@@ -203,7 +205,7 @@ function IncidentsContent() {
                         : "bg-blue-50 text-blue-700 border border-blue-200"
                     }`}
                   >
-                    Mức độ: {inc.severity}
+                    {t.incidents.severity} {inc.severity}
                   </span>
 
                   <span
@@ -216,10 +218,10 @@ function IncidentsContent() {
                     }`}
                   >
                     {inc.incidentStatus === "OPEN"
-                      ? "Chờ tiếp nhận"
+                      ? t.incidents.waitingAcceptance
                       : inc.incidentStatus === "IN_PROGRESS"
-                      ? "Đang sửa"
-                      : "Đã khắc phục"}
+                      ? t.incidents.inProgress
+                      : t.incidents.resolved}
                   </span>
                 </div>
 
@@ -236,13 +238,13 @@ function IncidentsContent() {
                       {inc.equipment.equipmentName} ({inc.equipment.equipmentBarcode})
                     </span>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5">
                     <User className="h-3.5 w-3.5 text-gray-400" />
-                    <span>Báo bởi: {inc.reportedBy?.fullName || "Sinh viên trực Lab"}</span>
+                    <span>{t.incidents.reportedBy} {inc.reportedBy?.fullName || t.incidents.labStudent}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
                     <Clock className="h-3.5 w-3.5 text-gray-400" />
-                    <span>{new Date(inc.createdAt).toLocaleString("vi-VN")}</span>
+                    <span>{new Date(inc.createdAt).toLocaleString(lang === "en" ? "en-US" : "vi-VN")}</span>
                   </div>
                 </div>
               </div>
@@ -257,7 +259,7 @@ function IncidentsContent() {
                         className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg font-semibold flex items-center gap-1 transition"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        Đã sửa xong
+                        {t.incidents.markResolved}
                       </button>
                     )}
                     {inc.incidentStatus === "OPEN" && (
@@ -266,7 +268,7 @@ function IncidentsContent() {
                         className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg font-semibold flex items-center gap-1 transition"
                       >
                         <Wrench className="h-3.5 w-3.5" />
-                        Đang xử lý
+                        {t.incidents.startWork}
                       </button>
                     )}
                   </div>
@@ -274,14 +276,14 @@ function IncidentsContent() {
                   <button
                     onClick={() => handleDeleteIncident(inc.id)}
                     className="p-1.5 hover:bg-rose-50 text-gray-400 hover:text-rose-600 rounded-lg transition"
-                    title="Xóa phiếu sự cố (Chỉ Admin)"
+                    title={t.incidents.deleteTitle}
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
               ) : (
                 <div className="pt-2.5 border-t border-gray-100 text-[11px] text-gray-500 font-medium">
-                  Phiếu đã được tiếp nhận và phân công đội ngũ bảo trì xử lý.
+                  {t.incidents.staffNotice}
                 </div>
               )}
             </div>
@@ -290,7 +292,7 @@ function IncidentsContent() {
 
         {filteredIncidents.length === 0 && !loading && (
           <div className="text-center py-16 text-gray-400">
-            Không có phiếu sự cố nào phù hợp với bộ lọc hiện tại.
+            {t.incidents.noResults}
           </div>
         )}
       </div>

@@ -108,7 +108,7 @@ function LoginFormContent() {
                 />
                 <button
                   type="button"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={showPassword ? t.passwordDialog.hidePassword : t.passwordDialog.showPassword}
                   aria-pressed={showPassword}
                   onClick={() => setShowPassword((visible) => !visible)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-gray-600 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
@@ -129,12 +129,12 @@ function LoginFormContent() {
 
             <div className="pt-2 text-center space-y-2.5">
               <div className="text-xs text-gray-600">
-                Chưa có tài khoản?{" "}
+                {t.login.noAccount}{" "}
                 <Link
                   href="/register"
                   className="font-semibold text-red-700 hover:text-red-800 hover:underline transition"
                 >
-                  Đăng ký tài khoản
+                  {t.login.registerLink}
                 </Link>
               </div>
 
@@ -155,8 +155,9 @@ function LoginFormContent() {
 }
 
 export default function LoginPageView() {
+  const { t } = useLanguage();
   return (
-    <Suspense fallback={<div className="grid min-h-screen place-items-center bg-gray-50 p-4 text-sm text-gray-700" role="status">Đang tải…</div>}>
+    <Suspense fallback={<div className="grid min-h-screen place-items-center bg-gray-50 p-4 text-sm text-gray-700" role="status">{t.login.loading}</div>}>
       <LoginFormContent />
     </Suspense>
   );

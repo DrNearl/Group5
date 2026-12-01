@@ -3,8 +3,10 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Building2, Clock, KeyRound, Lock, Phone, RefreshCw, UserRound } from "lucide-react";
+import { useLanguage } from "@/lib/language-context";
 
 export default function RegisterPageView() {
+  const { lang, t } = useLanguage();
   const [fullName, setFullName] = useState("");
   const [studentCode, setStudentCode] = useState("");
   const [email, setEmail] = useState("");
@@ -20,12 +22,12 @@ export default function RegisterPageView() {
     setErrorMessage("");
 
     if (password !== confirmPassword) {
-      setErrorMessage("Mật khẩu xác nhận chưa khớp.");
+      setErrorMessage(t.register.mismatch);
       return;
     }
 
     if (password.length < 6) {
-      setErrorMessage("Mật khẩu phải có ít nhất 6 ký tự.");
+      setErrorMessage(t.register.tooShort);
       return;
     }
 
@@ -33,12 +35,12 @@ export default function RegisterPageView() {
     try {
       const response = await fetch("/api/auth/signup", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Accept-Language": lang },
         body: JSON.stringify({ fullName, studentCode, email, phone, password, role: "LECTURER" }),
       });
       const result = await response.json();
       if (!result.success) {
-        setErrorMessage(result.message || "Không thể tạo tài khoản. Vui lòng thử lại.");
+        setErrorMessage(lang === "en" ? t.register.requestFailed : result.message || t.register.requestFailed);
         return;
       }
 
@@ -49,7 +51,7 @@ export default function RegisterPageView() {
         phone,
       });
     } catch {
-      setErrorMessage("Không thể kết nối máy chủ. Vui lòng thử lại.");
+      setErrorMessage(t.register.networkError);
     } finally {
       setIsSubmitting(false);
     }
@@ -64,7 +66,7 @@ export default function RegisterPageView() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600 hover:text-red-700 transition"
           >
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            Quay lại đăng nhập
+            {t.register.backToLogin}
           </Link>
         </div>
 
@@ -75,19 +77,19 @@ export default function RegisterPageView() {
             </div>
 
             <div className="space-y-2">
-              <h1 className="text-xl font-bold text-gray-900">Yêu cầu đăng ký đã được gửi!</h1>
+              <h1 className="text-xl font-bold text-gray-900">{t.register.submittedTitle}</h1>
               <p className="text-xs text-gray-600 leading-relaxed max-w-sm mx-auto">
-                Tài khoản của bạn đã được ghi nhận vào hệ thống và đang chờ <strong>Quản trị viên (Admin)</strong> phê duyệt.
+                {t.register.pendingMessage}
               </p>
             </div>
 
             <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-left text-xs space-y-2">
               <div className="flex justify-between">
-                <span className="text-gray-500">Họ và tên:</span>
+                <span className="text-gray-500">{t.register.fullName}:</span>
                 <span className="font-semibold text-gray-900">{registeredData.fullName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-gray-500">Tên đăng nhập / Mã:</span>
+                <span className="text-gray-500">{t.register.username}:</span>
                 <span className="font-mono font-semibold text-gray-900">{registeredData.username}</span>
               </div>
               <div className="flex justify-between">
@@ -96,15 +98,15 @@ export default function RegisterPageView() {
               </div>
               {registeredData.phone && (
                 <div className="flex justify-between">
-                  <span className="text-gray-500">Số điện thoại:</span>
+                <span className="text-gray-500">{t.register.phone}:</span>
                   <span className="text-gray-900">{registeredData.phone}</span>
                 </div>
               )}
               <div className="flex justify-between border-t border-gray-200 pt-2 items-center">
-                <span className="text-gray-500">Trạng thái:</span>
+                <span className="text-gray-500">{t.register.status}:</span>
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-[11px]">
                   <Clock className="h-3 w-3" />
-                  Chờ xét duyệt
+                  {t.register.pending}
                 </span>
               </div>
             </div>
@@ -114,13 +116,13 @@ export default function RegisterPageView() {
                 href="/login"
                 className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-red-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-red-800 transition shadow-sm"
               >
-                Quay lại trang đăng nhập
+                {t.register.backToLogin}
               </Link>
               <Link
                 href="/"
                 className="inline-flex min-h-10 w-full items-center justify-center rounded-xl border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 transition"
               >
-                Về trang chủ
+                {t.register.home}
               </Link>
             </div>
           </div>
@@ -129,11 +131,11 @@ export default function RegisterPageView() {
             <header className="mb-6 space-y-2.5 text-center">
               <div className="mx-auto inline-flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-900">
                 <Building2 aria-hidden="true" className="h-4 w-4" />
-                KHOA CÔNG NGHỆ THÔNG TIN • ĐH VĂN LANG
+                {lang === "en" ? "FACULTY OF INFORMATION TECHNOLOGY • VAN LANG UNIVERSITY" : "KHOA CÔNG NGHỆ THÔNG TIN • ĐH VĂN LANG"}
               </div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">Đăng ký tài khoản</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">{t.register.title}</h1>
               <p className="text-xs leading-relaxed text-gray-600">
-                Dành cho Giảng viên & Quản lý ca trực (Cần Admin phê duyệt).
+                {t.register.subtitle}
               </p>
             </header>
 
@@ -146,13 +148,13 @@ export default function RegisterPageView() {
 
             <form onSubmit={handleSubmit} className="space-y-3.5 text-xs">
               <div>
-                <label htmlFor="register-name" className="mb-1 block font-semibold text-gray-700">Họ và tên</label>
+                <label htmlFor="register-name" className="mb-1 block font-semibold text-gray-700">{t.register.fullName}</label>
                 <input
                   id="register-name"
                   type="text"
                   autoComplete="name"
                   required
-                  placeholder="vd: ThS. Nguyễn Văn A"
+                  placeholder={lang === "en" ? "e.g. Nguyen Van A" : "vd: ThS. Nguyễn Văn A"}
                   maxLength={120}
                   value={fullName}
                   onChange={(event) => setFullName(event.target.value)}
@@ -161,7 +163,7 @@ export default function RegisterPageView() {
               </div>
 
               <div>
-                <label htmlFor="register-code" className="mb-1 block font-semibold text-gray-700">Tên đăng nhập / Mã tài khoản</label>
+                <label htmlFor="register-code" className="mb-1 block font-semibold text-gray-700">{t.register.username}</label>
                 <div className="relative">
                   <UserRound aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                   <input
@@ -173,7 +175,7 @@ export default function RegisterPageView() {
                     maxLength={32}
                     value={studentCode}
                     onChange={(event) => setStudentCode(event.target.value)}
-                    placeholder="vd: gv01 hoặc canbo01"
+                    placeholder={lang === "en" ? "e.g. lecturer01 or staff01" : "vd: gv01 hoặc canbo01"}
                     className="min-h-10 w-full rounded-lg border border-gray-300 bg-white py-2 pl-9 pr-3 text-xs text-gray-900 font-mono focus:outline-none focus:border-red-600"
                   />
                 </div>
@@ -181,7 +183,7 @@ export default function RegisterPageView() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="register-email" className="mb-1 block font-semibold text-gray-700">Email</label>
+                  <label htmlFor="register-email" className="mb-1 block font-semibold text-gray-700">{t.register.email}</label>
                   <input
                     id="register-email"
                     type="email"
@@ -190,13 +192,13 @@ export default function RegisterPageView() {
                     maxLength={190}
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder="vd: name@vanlanguni.vn"
+                    placeholder={lang === "en" ? "e.g. name@vanlanguni.vn" : "vd: name@vanlanguni.vn"}
                     className="min-h-10 w-full rounded-lg border border-gray-300 bg-white px-3 text-xs text-gray-900 focus:outline-none focus:border-red-600"
                   />
                 </div>
 
                 <div>
-                  <label htmlFor="register-phone" className="mb-1 block font-semibold text-gray-700">Số điện thoại</label>
+                  <label htmlFor="register-phone" className="mb-1 block font-semibold text-gray-700">{t.register.phone}</label>
                   <div className="relative">
                     <Phone aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-gray-400" />
                     <input
@@ -204,7 +206,7 @@ export default function RegisterPageView() {
                       type="tel"
                       value={phone}
                       onChange={(event) => setPhone(event.target.value)}
-                      placeholder="vd: 0981234567"
+                      placeholder={lang === "en" ? "e.g. +84 981 234 567" : "vd: 0981234567"}
                       className="min-h-10 w-full rounded-lg border border-gray-300 bg-white py-2 pl-9 pr-3 text-xs text-gray-900 focus:outline-none focus:border-red-600"
                     />
                   </div>
@@ -212,7 +214,7 @@ export default function RegisterPageView() {
               </div>
 
               <div>
-                <label htmlFor="register-password" className="mb-1 block font-semibold text-gray-700">Mật khẩu</label>
+                <label htmlFor="register-password" className="mb-1 block font-semibold text-gray-700">{t.register.password}</label>
                 <div className="relative">
                   <Lock aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                   <input
@@ -224,14 +226,14 @@ export default function RegisterPageView() {
                     maxLength={128}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
-                    placeholder="Tối thiểu 6 ký tự"
+                    placeholder={t.register.passwordPlaceholder}
                     className="min-h-10 w-full rounded-lg border border-gray-300 bg-white py-2 pl-9 pr-3 text-xs text-gray-900 focus:outline-none focus:border-red-600"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="register-confirm-password" className="mb-1 block font-semibold text-gray-700">Xác nhận mật khẩu</label>
+                <label htmlFor="register-confirm-password" className="mb-1 block font-semibold text-gray-700">{t.register.confirmPassword}</label>
                 <div className="relative">
                   <Lock aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
                   <input
@@ -243,7 +245,7 @@ export default function RegisterPageView() {
                     maxLength={128}
                     value={confirmPassword}
                     onChange={(event) => setConfirmPassword(event.target.value)}
-                    placeholder="Nhập lại mật khẩu"
+                    placeholder={t.register.confirmPlaceholder}
                     className="min-h-10 w-full rounded-lg border border-gray-300 bg-white py-2 pl-9 pr-3 text-xs text-gray-900 focus:outline-none focus:border-red-600"
                   />
                 </div>
@@ -256,15 +258,15 @@ export default function RegisterPageView() {
                   className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-red-800 disabled:opacity-60 shadow-sm"
                 >
                   {isSubmitting ? <RefreshCw aria-hidden="true" className="h-4 w-4 animate-spin" /> : <KeyRound aria-hidden="true" className="h-4 w-4" />}
-                  {isSubmitting ? "Đang gửi yêu cầu…" : "Gửi yêu cầu đăng ký"}
+                  {isSubmitting ? t.register.submitting : t.register.submit}
                 </button>
               </div>
             </form>
 
             <div className="mt-5 border-t border-gray-100 pt-4 text-center text-xs text-gray-600">
-              Đã có tài khoản?{" "}
+              {t.register.alreadyHaveAccount}{" "}
               <Link href="/login" className="font-semibold text-red-700 hover:underline">
-                Đăng nhập
+                {t.register.signIn}
               </Link>
             </div>
           </>

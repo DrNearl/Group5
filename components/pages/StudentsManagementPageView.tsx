@@ -58,13 +58,13 @@ async function readJsonSafe(res: Response): Promise<{ data: any | null; status: 
   }
 }
 
-function getStudentRequestError(status: number, data: any | null): string {
-  if (status === 401 || status === 403) return "Bạn không có quyền thực hiện thao tác này";
-  if (status === 404) return "Không tìm thấy bản ghi, hãy tải lại trang";
-  if (status === 405) return "Máy chủ chưa hỗ trợ thao tác này, hãy tải lại trang rồi thử lại";
-  if (status >= 500) return "Máy chủ đang gặp lỗi, vui lòng thử lại";
-  if (!data) return "Máy chủ trả phản hồi không hợp lệ, vui lòng thử lại";
-  return data.message || "Không thể lưu thông tin sinh viên, vui lòng thử lại";
+function getStudentRequestError(status: number, data: any | null, copy: ReturnType<typeof useLanguage>["t"]["students"]): string {
+  if (status === 401 || status === 403) return copy.requestDenied;
+  if (status === 404) return copy.notFound;
+  if (status === 405) return copy.unsupported;
+  if (status >= 500) return copy.serverError;
+  if (!data) return copy.invalidResponse;
+  return copy.saveError;
 }
 
 function focusFirstStudentField(prefix: string, errors: StudentInputErrors) {
@@ -77,7 +77,8 @@ function applyStudentResponseError(
   status: number,
   prefix: string,
   setFieldErrors: (errors: StudentInputErrors) => void,
-  setFormError: (error: string) => void
+  setFormError: (error: string) => void,
+  copy: ReturnType<typeof useLanguage>["t"]["students"]
 ) {
   const errors: StudentInputErrors = {};
   if (data?.errors && typeof data.errors === "object") {
@@ -90,7 +91,7 @@ function applyStudentResponseError(
     focusFirstStudentField(prefix, errors);
     return;
   }
-  setFormError(getStudentRequestError(status, data));
+  setFormError(getStudentRequestError(status, data, copy));
 }
 
 function StudentFormFields({
@@ -108,6 +109,8 @@ function StudentFormFields({
   studentCodeHint: string;
   showClassQuickPicks?: boolean;
 }) {
+  const { lang, t } = useLanguage();
+  const copy = t.students;
   const [classOptionsOpen, setClassOptionsOpen] = useState(false);
   const fieldId = (field: StudentInputField) => `${prefix}-${field}`;
   const fieldProps = (field: StudentInputField) => ({
@@ -128,11 +131,11 @@ function StudentFormFields({
   return (
     <>
       <div>
-        <label htmlFor={fieldId("studentCode")} className="mb-1 block font-semibold text-gray-700">Mã số sinh viên (MSSV) *</label>
+        <label htmlFor={fieldId("studentCode")} className="mb-1 block font-semibold text-gray-700">{copy.mssv}</label>
         <input
           {...fieldProps("studentCode")}
           type="text"
-          placeholder="vd: 2373401010100"
+          placeholder={lang === "en" ? "e.g. 2373401010100" : "vd: 2373401010100"}
           value={String(values.studentCode ?? "")}
           onChange={(event) => onChange("studentCode", event.target.value)}
           className={inputClass("studentCode")}
@@ -142,11 +145,11 @@ function StudentFormFields({
       </div>
 
       <div>
-        <label htmlFor={fieldId("fullName")} className="mb-1 block font-semibold text-gray-700">Họ và tên sinh viên *</label>
+        <label htmlFor={fieldId("fullName")} className="mb-1 block font-semibold text-gray-700">{copy.fullName}</label>
         <input
           {...fieldProps("fullName")}
           type="text"
-          placeholder="vd: Nguyễn Thiện Đức"
+          placeholder={lang === "en" ? "e.g. Nguyen Thien Duc" : "vd: Nguyễn Thiện Đức"}
           value={String(values.fullName ?? "")}
           onChange={(event) => onChange("fullName", event.target.value)}
           className={inputClass("fullName")}
@@ -157,8 +160,8 @@ function StudentFormFields({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <div className="mb-1 flex items-center justify-between">
-            <label htmlFor={fieldId("className")} className="font-semibold text-gray-700">Lớp chuyên ngành</label>
-            <span className="text-[10px] text-gray-400">Chọn hoặc nhập</span>
+            <label htmlFor={fieldId("className")} className="font-semibold text-gray-700">{copy.className}</label>
+            <span className="text-[10px] text-gray-400">{copy.chooseOrEnter}</span>
           </div>
           <div className="relative">
             <input
@@ -180,7 +183,7 @@ function StudentFormFields({
             />
             <button
               type="button"
-              aria-label="Hiện danh sách lớp"
+              aria-label={copy.showClassList}
               aria-expanded={classOptionsOpen}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => setClassOptionsOpen((open) => !open)}
@@ -205,7 +208,7 @@ function StudentFormFields({
                       }}
                       className="w-full px-3 py-2 text-left text-xs text-gray-700 hover:bg-rose-50 hover:text-rose-700"
                     >
-                      {option.label}
+                      {lang === "en" ? option.label.replace("Khóa", "Cohort").replace("CNTT", "IT").replace("QKD", "Business").replace("Khách vãng lai / Khác", "Guest / Other") : option.label}
                     </button>
                   </li>
                 ))}
@@ -224,11 +227,11 @@ function StudentFormFields({
           )}
         </div>
         <div>
-          <label htmlFor={fieldId("phone")} className="mb-1 block font-semibold text-gray-700">Số điện thoại</label>
+          <label htmlFor={fieldId("phone")} className="mb-1 block font-semibold text-gray-700">{copy.phone}</label>
           <input
             {...fieldProps("phone")}
             type="tel"
-            placeholder="vd: 0912345678"
+            placeholder={lang === "en" ? "e.g. +84 912 345 678" : "vd: 0912345678"}
             value={String(values.phone ?? "")}
             onChange={(event) => onChange("phone", event.target.value)}
             className={inputClass("phone")}
@@ -263,7 +266,7 @@ function ModalPortal({ children }: { children: React.ReactNode }) {
 
 function StudentsManagementContent() {
   const { user } = useAuth();
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
   const [students, setStudents] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCohort, setSelectedCohort] = useState<string>("ALL");
@@ -362,7 +365,7 @@ function StudentsManagementContent() {
       email: editEmail,
       phone: editPhone,
     };
-    const validationErrors = validateStudentInput(values, "edit");
+    const validationErrors = validateStudentInput(values, "edit", lang);
     if (Object.keys(validationErrors).length > 0) {
       setEditFieldErrors(validationErrors);
       setEditFormError("");
@@ -376,7 +379,7 @@ function StudentsManagementContent() {
     try {
       const res = await fetch(getAssetPath("/api/students"), {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Accept-Language": lang },
         body: JSON.stringify({
           id: editingStudent.id,
           ...values,
@@ -384,15 +387,15 @@ function StudentsManagementContent() {
       });
       const { data, status } = await readJsonSafe(res);
       if (res.ok && data?.success) {
-        setActionMessage(`Đã cập nhật thông tin sinh viên ${editFullName}!`);
+        setActionMessage(`${t.students.updated} ${editFullName}`);
         setTimeout(() => setActionMessage(null), 4000);
         closeEditModal();
         loadStudents();
       } else {
-        applyStudentResponseError(data, status, "edit", setEditFieldErrors, setEditFormError);
+        applyStudentResponseError(data, status, "edit", setEditFieldErrors, setEditFormError, t.students);
       }
     } catch {
-      setEditFormError("Không kết nối được máy chủ, kiểm tra mạng rồi thử lại");
+      setEditFormError(t.students.networkError);
     } finally {
       setIsSavingEdit(false);
     }
@@ -421,7 +424,7 @@ function StudentsManagementContent() {
   const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     const values = { studentCode, fullName, className, email, phone };
-    const validationErrors = validateStudentInput(values, "create");
+    const validationErrors = validateStudentInput(values, "create", lang);
     if (Object.keys(validationErrors).length > 0) {
       setAddFieldErrors(validationErrors);
       setAddFormError("");
@@ -437,6 +440,7 @@ function StudentsManagementContent() {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "Accept-Language": lang,
           ...(user?.id ? { "x-vlu-user-id": user.id } : {}),
           ...(user?.email ? { "x-vlu-user-email": user.email } : {}),
           ...(user?.username ? { "x-vlu-username": user.username } : {}),
@@ -453,7 +457,7 @@ function StudentsManagementContent() {
       });
       const { data, status } = await readJsonSafe(res);
       if (res.ok && data?.success) {
-        setActionMessage(data.message || `Đã thêm thành công sinh viên ${fullName}!`);
+        setActionMessage(`${t.students.added} ${fullName}`);
         setTimeout(() => setActionMessage(null), 5000);
         closeAddModal();
         setStudentCode("");
@@ -463,17 +467,17 @@ function StudentsManagementContent() {
         setPhone("");
         loadStudents();
       } else {
-        applyStudentResponseError(data, status, "add", setAddFieldErrors, setAddFormError);
+        applyStudentResponseError(data, status, "add", setAddFieldErrors, setAddFormError, t.students);
       }
     } catch {
-      setAddFormError("Không kết nối được máy chủ, kiểm tra mạng rồi thử lại");
+      setAddFormError(t.students.networkError);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleDeleteStudent = async (id: string, name: string) => {
-    if (!confirm(`Bạn có chắc muốn xóa "${name}" khỏi danh sách?`)) return;
+    if (!confirm(`${t.students.deleteConfirm} "${name}"?`)) return;
     try {
       const res = await fetch(getAssetPath("/api/students"), {
         method: "DELETE",
@@ -482,24 +486,22 @@ function StudentsManagementContent() {
       });
       const data = await res.json();
       if (data.success) {
-        setActionMessage(`Đã xóa ${name}!`);
+        setActionMessage(`${t.students.deleted} ${name}`);
         setTimeout(() => setActionMessage(null), 3000);
         loadStudents();
       }
     } catch (e) {
-      alert("Lỗi khi xóa");
+      alert(lang === "en" ? "Unable to delete the student." : "Lỗi khi xóa");
     }
   };
 
   const COHORT_TABS = [
-    { key: "ALL", label: "Tất cả" },
-    { key: "K27", label: "Khóa K27" },
-    { key: "K28", label: "Khóa K28" },
-    { key: "K29", label: "Khóa K29" },
-    { key: "K30", label: "Khóa K30" },
-    { key: "K31", label: "Khóa K31" },
-    { key: "K32", label: "Khóa K32" },
-    { key: "OTHER", label: "Khách / Khác" },
+    { key: "ALL", label: t.students.all },
+    ...["K27", "K28", "K29", "K30", "K31", "K32"].map((key) => ({
+      key,
+      label: `${t.students.cohort} ${key}`,
+    })),
+    { key: "OTHER", label: t.students.guest },
   ];
 
   const getCohortBadgeStyle = (cohort: string) => {
@@ -598,13 +600,13 @@ function StudentsManagementContent() {
               className="w-full sm:w-48 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-xs text-gray-700 font-medium focus:outline-none focus:border-rose-400 transition cursor-pointer"
             >
               <option value="ALL">{t.students.allCohorts}</option>
-              <option value="K27">Khóa K27</option>
-              <option value="K28">Khóa K28</option>
-              <option value="K29">Khóa K29</option>
-              <option value="K30">Khóa K30</option>
-              <option value="K31">Khóa K31</option>
-              <option value="K32">Khóa K32</option>
-              <option value="OTHER">Khách / Ngoài khoa</option>
+              <option value="K27">{lang === "en" ? "Cohort K27" : "Khóa K27"}</option>
+              <option value="K28">{lang === "en" ? "Cohort K28" : "Khóa K28"}</option>
+              <option value="K29">{lang === "en" ? "Cohort K29" : "Khóa K29"}</option>
+              <option value="K30">{lang === "en" ? "Cohort K30" : "Khóa K30"}</option>
+              <option value="K31">{lang === "en" ? "Cohort K31" : "Khóa K31"}</option>
+              <option value="K32">{lang === "en" ? "Cohort K32" : "Khóa K32"}</option>
+              <option value="OTHER">{t.students.other}</option>
             </select>
           </div>
         </div>
@@ -615,12 +617,12 @@ function StudentsManagementContent() {
             <table className="w-full text-left text-xs text-gray-700">
               <thead className="bg-gray-50 text-gray-400 uppercase text-[10px] font-semibold tracking-wider border-b border-gray-100">
                 <tr>
-                  <th className="py-3 px-4">STT</th>
-                  <th className="py-3 px-4">Họ tên</th>
-                  <th className="py-3 px-4">Đối tượng</th>
-                  <th className="py-3 px-4">Trạng thái QR</th>
-                  <th className="py-3 px-4">Thông tin liên hệ</th>
-                  <th className="py-3 px-4 text-right">Hành động</th>
+                  <th className="py-3 px-4">{t.students.rowNumber}</th>
+                  <th className="py-3 px-4">{t.students.nameColumn}</th>
+                  <th className="py-3 px-4">{t.students.typeColumn}</th>
+                  <th className="py-3 px-4">{t.students.qrStatus}</th>
+                  <th className="py-3 px-4">{t.students.contact}</th>
+                  <th className="py-3 px-4 text-right">{t.students.actions}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -638,14 +640,14 @@ function StudentsManagementContent() {
                         <td className="py-3.5 px-4 text-gray-400 font-mono">{idx + 1}</td>
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-gray-900">{sv.fullName || "Chưa có tên"}</span>
+                            <span className="font-bold text-gray-900">{sv.fullName || t.students.noName}</span>
                             {isAutoGenerated && (
                               <button
                                 onClick={() => openEditModal(sv)}
                                 className="px-1.5 py-0.5 rounded text-[9px] bg-rose-50 text-rose-600 border border-rose-200 font-medium hover:bg-rose-100 cursor-pointer"
-                                title="Bấm để cập nhật họ tên thật"
+                                title={t.students.editGeneratedName}
                               >
-                                Mới quét • Sửa tên
+                                {t.students.generatedName}
                               </button>
                             )}
                           </div>
@@ -672,7 +674,7 @@ function StudentsManagementContent() {
                                 : "bg-amber-50 text-amber-700 border-amber-200"
                             }`}
                           >
-                            {sv.qrSentAt ? "Đã gửi QR" : "Chưa gửi QR"}
+                            {sv.qrSentAt ? t.students.qrSent : t.students.qrNotSent}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 space-y-1">
@@ -691,10 +693,10 @@ function StudentsManagementContent() {
                             <button
                               onClick={() => openEditModal(sv)}
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-medium transition cursor-pointer"
-                              title="Bấm để bổ sung số điện thoại"
+                              title={t.students.addPhone}
                             >
                               <AlertTriangle className="h-2.5 w-2.5 text-amber-600" />
-                              <span>Chưa có SĐT (Thêm)</span>
+                              <span>{t.students.missingPhone}</span>
                             </button>
                           )}
                         </td>
@@ -702,21 +704,21 @@ function StudentsManagementContent() {
                           <button
                             onClick={() => setQrStudent(sv)}
                             className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg border border-rose-200 transition"
-                            title="Xem / gửi email / cấp lại thẻ QR cá nhân"
+                            title={t.students.qrCardActions}
                           >
                             <QrCode className="h-4 w-4" />
                           </button>
                           <button
                             onClick={() => openEditModal(sv)}
                             className="p-1.5 bg-gray-50 hover:bg-rose-50 text-gray-600 hover:text-rose-600 rounded-lg border border-gray-200 transition"
-                            title="Chỉnh sửa thông tin"
+                            title={t.students.editInfo}
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
                           <button
-                            onClick={() => handleDeleteStudent(sv.id, sv.fullName || "Chưa có tên")}
+                            onClick={() => handleDeleteStudent(sv.id, sv.fullName || t.students.noName)}
                             className="p-1.5 bg-gray-50 hover:bg-rose-50 text-gray-400 hover:text-rose-600 rounded-lg border border-gray-200 transition"
-                            title="Xóa"
+                            title={t.students.delete}
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -727,7 +729,7 @@ function StudentsManagementContent() {
                 ) : (
                   <tr>
                     <td colSpan={6} className="py-12 text-center text-gray-400">
-                      Không tìm thấy kết quả nào thuộc bộ lọc này
+                      {t.students.noResults}
                     </td>
                   </tr>
                 )}
@@ -749,7 +751,7 @@ function StudentsManagementContent() {
               </button>
               <h3 className="text-base font-bold text-gray-900 mb-4 flex items-center gap-2">
                 <UserPlus className="h-5 w-5 text-rose-500" />
-                Thêm mới
+                {t.students.add}
               </h3>
 
               <form noValidate onSubmit={handleAddStudent} className="space-y-3.5 text-xs">
@@ -759,7 +761,7 @@ function StudentsManagementContent() {
                   values={{ studentCode, fullName, className, phone, email }}
                   errors={addFieldErrors}
                   onChange={updateAddField}
-                  studentCodeHint="(Chuỗi mã vạch in sẵn trên thẻ sinh viên VLU)"
+                  studentCodeHint={t.students.studentCodeHint}
                   showClassQuickPicks
                 />
                 <label className="flex items-center gap-2 pt-1 text-gray-700 font-medium cursor-pointer">
@@ -769,7 +771,7 @@ function StudentsManagementContent() {
                     onChange={(e) => setSendQrOnAdd(e.target.checked)}
                     className="rounded border-gray-300 text-rose-600 focus:ring-rose-500"
                   />
-                  <span>Tự động tạo & gửi thẻ QR cá nhân qua email</span>
+                  <span>{t.students.autoQr}</span>
                 </label>
 
                 <div className="flex justify-end gap-2.5 pt-3 border-t border-gray-100">
@@ -778,14 +780,14 @@ function StudentsManagementContent() {
                     onClick={closeAddModal}
                     className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-medium"
                   >
-                    Hủy
+                    {t.students.cancel}
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
                     className="px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-semibold shadow-xs disabled:opacity-50"
                   >
-                    {isSubmitting ? "Đang lưu..." : "Lưu thông tin"}
+                    {isSubmitting ? t.students.saving : t.students.save}
                   </button>
                 </div>
               </form>
@@ -807,7 +809,7 @@ function StudentsManagementContent() {
               </button>
               <h3 className="text-base font-bold text-gray-900 mb-4 flex items-center gap-2">
                 <Pencil className="h-5 w-5 text-rose-500" />
-                Chỉnh sửa thông tin
+                {t.students.editTitle}
               </h3>
 
               <form noValidate onSubmit={handleSaveEdit} className="space-y-3.5 text-xs">
@@ -817,7 +819,7 @@ function StudentsManagementContent() {
                   values={{ studentCode: editStudentCode, fullName: editFullName, className: editClassName, phone: editPhone, email: editEmail }}
                   errors={editFieldErrors}
                   onChange={updateEditField}
-                  studentCodeHint="(Mã vạch thẻ sinh viên dùng quét điểm danh)"
+                  studentCodeHint={t.students.editCodeHint}
                   showClassQuickPicks
                 />
                 <div className="flex justify-end gap-2.5 pt-3 border-t border-gray-100">
@@ -826,14 +828,14 @@ function StudentsManagementContent() {
                     onClick={closeEditModal}
                     className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-medium"
                   >
-                    Hủy
+                    {t.students.cancel}
                   </button>
                   <button
                     type="submit"
                     disabled={isSavingEdit}
                     className="px-4 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-semibold shadow-xs disabled:opacity-50"
                   >
-                    {isSavingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+                    {isSavingEdit ? t.students.saving : t.students.saveChanges}
                   </button>
                 </div>
               </form>

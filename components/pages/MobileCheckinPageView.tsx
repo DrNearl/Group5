@@ -18,6 +18,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/language-context";
 
 // Tọa độ Cơ sở chính ĐH Văn Lang
 const VLU_CAMPUS = { lat: 10.82754, lng: 106.70003, maxRadius: 300 };
@@ -36,6 +37,7 @@ function calculateHaversine(lat1: number, lon1: number, lat2: number, lon2: numb
 }
 
 function MobileCheckInContent() {
+  const { lang, t } = useLanguage();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") || "";
   const labCode = searchParams.get("lab") || "LAB-A518";
@@ -112,12 +114,12 @@ function MobileCheckInContent() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!studentCode.trim()) {
-      setErrorMsg("Vui lòng nhập Mã số sinh viên (MSSV) của bạn!");
+      setErrorMsg(lang === "en" ? "Please enter your student ID." : "Vui lòng nhập Mã số sinh viên (MSSV) của bạn!");
       return;
     }
 
     if (!token) {
-      setErrorMsg("Không tìm thấy mã phiên QR hợp lệ! Vui lòng quét lại mã QR trên màn hình phòng Lab.");
+      setErrorMsg(lang === "en" ? "A valid QR session was not found. Please scan the code on the Lab screen again." : "Không tìm thấy mã phiên QR hợp lệ! Vui lòng quét lại mã QR trên màn hình phòng Lab.");
       return;
     }
 
@@ -135,7 +137,7 @@ function MobileCheckInContent() {
     try {
       const res = await fetch("/api/qr/verify", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Accept-Language": lang },
         body: JSON.stringify({
           token,
           studentCode: studentCode.trim(),
@@ -150,7 +152,7 @@ function MobileCheckInContent() {
 
       if (!data.success) {
         soundFX.playWarning();
-        setErrorMsg(data.message || "Xác thực thất bại!");
+        setErrorMsg(data.message || (lang === "en" ? "Verification failed." : "Xác thực thất bại!"));
         return;
       }
 
@@ -164,7 +166,7 @@ function MobileCheckInContent() {
       setResult(data);
     } catch (err: any) {
       soundFX.playWarning();
-      setErrorMsg("Không thể kết nối đến máy chủ: " + err.message);
+      setErrorMsg(lang === "en" ? "Unable to connect to the server." : "Không thể kết nối đến máy chủ: " + err.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -183,7 +185,7 @@ function MobileCheckInContent() {
           <Link
             href="/"
             className="p-1.5 rounded-lg bg-white border border-gray-200 text-gray-500 hover:text-gray-900 text-xs flex items-center gap-1 shadow-2xs"
-            title="Trang chủ"
+            title={t.mobileCheckin.home}
           >
             <Home className="h-4 w-4" />
           </Link>
@@ -192,10 +194,10 @@ function MobileCheckInContent() {
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-[#0F172A] flex items-center gap-2">
             <Smartphone className="h-5 w-5 text-red-600" />
-            Điểm danh ca trực phòng Lab
+            {lang === "en" ? "Lab shift attendance" : "Điểm danh ca trực phòng Lab"}
           </h1>
           <p className="text-xs text-slate-500 font-medium">
-            Điểm danh qua mã QR • Phòng 5.18, Tòa A
+            {t.mobileCheckin.title} • {lang === "en" ? "Room 5.18, Building A" : "Phòng 5.18, Tòa A"}
           </p>
         </div>
       </div>
@@ -224,11 +226,11 @@ function MobileCheckInContent() {
                   <div className="font-extrabold text-base flex items-center gap-1.5">
                     {result.action === "CHECK_IN" ? (
                       <>
-                        <LogIn className="h-4 w-4" /> CHECK-IN THÀNH CÔNG
+                        <LogIn className="h-4 w-4" /> {lang === "en" ? "CHECK-IN SUCCESSFUL" : "CHECK-IN THÀNH CÔNG"}
                       </>
                     ) : (
                       <>
-                        <LogOut className="h-4 w-4" /> CHECK-OUT THÀNH CÔNG
+                        <LogOut className="h-4 w-4" /> {lang === "en" ? "CHECK-OUT SUCCESSFUL" : "CHECK-OUT THÀNH CÔNG"}
                       </>
                     )}
                   </div>
@@ -239,30 +241,30 @@ function MobileCheckInContent() {
               {/* Chi tiết sinh viên */}
               <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 text-xs space-y-2.5">
                 <div className="flex justify-between items-center border-b border-gray-200 pb-2">
-                  <span className="text-gray-500">Sinh viên:</span>
+                  <span className="text-gray-500">{t.mobileCheckin.student}</span>
                   <span className="font-bold text-slate-900 text-sm">{result.data.studentName}</span>
                 </div>
                 <div className="flex justify-between items-center border-b border-gray-200 pb-2 font-mono">
-                  <span className="text-gray-500 font-sans">MSSV:</span>
+                  <span className="text-gray-500 font-sans">{t.mobileCheckin.studentCode}</span>
                   <span className="font-bold text-slate-800">{result.data.studentCode}</span>
                 </div>
                 <div className="flex justify-between items-center border-b border-gray-200 pb-2 font-mono">
-                  <span className="text-gray-500 font-sans">Giờ Check-in:</span>
+                  <span className="text-gray-500 font-sans">{t.mobileCheckin.checkInTime}</span>
                   <span className="font-bold text-emerald-700">
-                    {new Date(result.data.checkInTime).toLocaleTimeString("vi-VN")}
+                    {new Date(result.data.checkInTime).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN")}
                   </span>
                 </div>
                 {result.data.checkOutTime && (
                   <div className="flex justify-between items-center border-b border-gray-200 pb-2 font-mono">
-                    <span className="text-gray-500 font-sans">Giờ Check-out:</span>
+                    <span className="text-gray-500 font-sans">{t.mobileCheckin.checkOutTime}</span>
                     <span className="font-bold text-blue-700">
-                      {new Date(result.data.checkOutTime).toLocaleTimeString("vi-VN")}
+                      {new Date(result.data.checkOutTime).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN")}
                     </span>
                   </div>
                 )}
                 {result.data.durationText && (
                   <div className="flex justify-between items-center pt-1 font-mono">
-                    <span className="text-gray-500 font-sans">Tổng thời gian:</span>
+                    <span className="text-gray-500 font-sans">{t.mobileCheckin.duration}</span>
                     <span className="font-bold text-blue-900 bg-blue-100/60 px-2 py-0.5 rounded text-xs">
                       {result.data.durationText}
                     </span>
@@ -274,7 +276,7 @@ function MobileCheckInContent() {
                 onClick={() => setResult(null)}
                 className="w-full py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-slate-800 font-bold text-xs transition"
               >
-                Thực hiện lượt quét khác
+                {lang === "en" ? "Scan another time" : "Thực hiện lượt quét khác"}
               </button>
             </div>
           ) : (
@@ -284,7 +286,7 @@ function MobileCheckInContent() {
                 <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 text-xs flex items-start gap-2.5">
                   <AlertTriangle className="h-4 w-4 text-rose-600 flex-shrink-0 mt-0.5" />
                   <div>
-                    <div className="font-bold">Không thể điểm danh!</div>
+                    <div className="font-bold">{t.mobileCheckin.errorTitle}</div>
                     <div className="mt-0.5 text-[11px] leading-relaxed">{errorMsg}</div>
                   </div>
                 </div>
@@ -292,7 +294,7 @@ function MobileCheckInContent() {
 
               <div>
                 <label className="text-xs font-bold text-slate-700 block mb-1.5 uppercase tracking-wide">
-                  Mã số sinh viên (MSSV) *
+                  {lang === "en" ? "Student ID *" : "Mã số sinh viên (MSSV) *"}
                 </label>
                 <input
                   type="text"
@@ -300,7 +302,7 @@ function MobileCheckInContent() {
                   autoFocus
                   value={studentCode}
                   onChange={(e) => setStudentCode(e.target.value)}
-                  placeholder="Nhập MSSV (VD: 2373401010100)"
+                  placeholder={lang === "en" ? "Enter student ID (e.g. 2373401010100)" : "Nhập MSSV (VD: 2373401010100)"}
                   className="w-full bg-white border border-gray-300 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 rounded-xl px-4 py-3 text-sm font-mono font-bold text-slate-900 placeholder:text-gray-400 placeholder:font-sans placeholder:font-normal transition shadow-2xs"
                 />
               </div>
@@ -315,26 +317,26 @@ function MobileCheckInContent() {
                   className="w-4 h-4 rounded text-red-600 focus:ring-red-500 border-gray-300"
                 />
                 <label htmlFor="remember" className="select-none font-medium cursor-pointer">
-                  Ghi nhớ MSSV cho các ca trực sau
+                  {t.mobileCheckin.remember}
                 </label>
               </div>
 
               {/* Tag mẫu nhanh nếu là SV test */}
               <div className="pt-1 flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-[11px] text-gray-400">Chọn nhanh:</span>
+                <span className="text-[11px] text-gray-400">{t.mobileCheckin.quickPick}</span>
                 <button
                   type="button"
                   onClick={() => setStudentCode("2373401010100")}
                   className="px-2.5 py-1 bg-sky-50 text-sky-800 border border-sky-200 rounded-full text-[11px] font-semibold"
                 >
-                  Nguyễn Thiện Đức
+                  {lang === "en" ? "Nguyen Thien Duc" : "Nguyễn Thiện Đức"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setStudentCode("2174802010788")}
                   className="px-2.5 py-1 bg-purple-50 text-purple-800 border border-purple-200 rounded-full text-[11px] font-semibold"
                 >
-                  Nguyễn Bảo Thiên
+                  {lang === "en" ? "Nguyen Bao Thien" : "Nguyễn Bảo Thiên"}
                 </button>
               </div>
 
@@ -347,12 +349,12 @@ function MobileCheckInContent() {
                 {isSubmitting ? (
                   <>
                     <RefreshCw className="h-4 w-4 animate-spin" />
-                    Đang xử lý điểm danh...
+                    {lang === "en" ? "Processing attendance..." : "Đang xử lý điểm danh..."}
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4 text-amber-300" />
-                    XÁC NHẬN ĐIỂM DANH NGAY
+                    {t.mobileCheckin.submit}
                     <ArrowRight className="h-4 w-4" />
                   </>
                 )}
@@ -364,20 +366,21 @@ function MobileCheckInContent() {
 
       {/* FOOTER DI ĐỘNG */}
       <footer className="w-full max-w-md pb-2 text-center text-[11px] text-slate-400">
-        Khoa Công nghệ Thông tin • Trường Đại học Văn Lang (CS3)
+        {lang === "en" ? "Faculty of Information Technology • Van Lang University (Campus 3)" : "Khoa Công nghệ Thông tin • Trường Đại học Văn Lang (CS3)"}
       </footer>
     </div>
   );
 }
 
 export default function MobileCheckinPageView() {
+  const { t } = useLanguage();
   return (
     <Suspense
       fallback={
         <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
           <div className="flex items-center gap-2 text-slate-600 text-sm">
             <RefreshCw className="h-5 w-5 animate-spin text-red-600" />
-            Đang tải dữ liệu điểm danh...
+            {t.mobileCheckin.loading}
           </div>
         </div>
       }

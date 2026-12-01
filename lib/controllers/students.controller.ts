@@ -8,11 +8,15 @@ import { recordAuditLog } from "@/lib/audit";
 import { randomBytes } from "node:crypto";
 import { validateStudentInput } from "@/lib/student-validation";
 
+function getRequestLocale(req: NextRequest): "vi" | "en" {
+  return req.headers.get("accept-language")?.toLowerCase().startsWith("en") ? "en" : "vi";
+}
+
 function isPrismaUniqueError(error: any): boolean {
   return error?.code === "P2002";
 }
 
-async function duplicateStudentCodeResponse(studentCode: string) {
+async function duplicateStudentCodeResponse(studentCode: string, locale: "vi" | "en") {
   let existingName = "";
   try {
     const existing = await prisma.student.findUnique({
@@ -24,13 +28,17 @@ async function duplicateStudentCodeResponse(studentCode: string) {
     // Keep the client response safe even if the follow-up lookup also fails.
   }
 
-  const errorMessage = existingName
-    ? `Mã số ${studentCode} đã được dùng bởi ${existingName}.`
-    : `Mã số ${studentCode} đã được sử dụng.`;
+  const errorMessage = locale === "en"
+    ? existingName
+      ? `Student ID ${studentCode} is already used by ${existingName}.`
+      : `Student ID ${studentCode} is already in use.`
+    : existingName
+      ? `Mã số ${studentCode} đã được dùng bởi ${existingName}.`
+      : `Mã số ${studentCode} đã được sử dụng.`;
   return NextResponse.json(
     {
       success: false,
-      message: "Vui lòng kiểm tra lại các ô được đánh dấu",
+      message: locale === "en" ? "Please review the highlighted fields." : "Vui lòng kiểm tra lại các ô được đánh dấu",
       errors: { studentCode: errorMessage },
     },
     { status: 409 }
@@ -122,7 +130,7 @@ export async function handleStudentsPost(req: NextRequest) {
       ttlDays = 0,
     } = body;
 
-    const errors = validateStudentInput({ studentCode, fullName, className, phone, email }, "create");
+    const errors = validateStudentInput({ studentCode, fullName, className, phone, email }, "create", getRequestLocale(req));
     if (Object.keys(errors).length > 0) {
       return NextResponse.json(
         { success: false, message: "Vui lòng kiểm tra lại các ô được đánh dấu", errors },
@@ -145,7 +153,7 @@ export async function handleStudentsPost(req: NextRequest) {
     });
 
     if (existing) {
-      return duplicateStudentCodeResponse(cleanCode);
+      return duplicateStudentCodeResponse(cleanCode, getRequestLocale(req));
     }
 
     let student = await prisma.student.create({
@@ -203,7 +211,7 @@ export async function handleStudentsPost(req: NextRequest) {
       emailResult,
     });
   } catch (error: any) {
-    if (isPrismaUniqueError(error)) return duplicateStudentCodeResponse(cleanCode);
+    if (isPrismaUniqueError(error)) return duplicateStudentCodeResponse(cleanCode, getRequestLocale(req));
     console.error("POST /api/students error:", error);
     return NextResponse.json(
       { success: false, message: "Đã xảy ra lỗi máy chủ, vui lòng thử lại" },
@@ -267,7 +275,7 @@ export async function handleStudentsPut(req: NextRequest) {
       return NextResponse.json({ success: false, message: "Không tìm thấy dữ liệu!" }, { status: 404 });
     }
 
-    const errors = validateStudentInput({ studentCode, fullName, email, phone, className }, "edit");
+    const errors = validateStudentInput({ studentCode, fullName, email, phone, className }, "edit", getRequestLocale(req));
     if (Object.keys(errors).length > 0) {
       return NextResponse.json(
         { success: false, message: "Vui lòng kiểm tra lại các ô được đánh dấu", errors },
@@ -324,7 +332,7 @@ export async function handleStudentsPut(req: NextRequest) {
       student: updatedStudent,
     });
   } catch (error: any) {
-    if (isPrismaUniqueError(error)) return duplicateStudentCodeResponse(cleanCode);
+    if (isPrismaUniqueError(error)) return duplicateStudentCodeResponse(cleanCode, getRequestLocale(req));
     console.error("PUT /api/students error:", error);
     return NextResponse.json(
       { success: false, message: "Đã xảy ra lỗi máy chủ, vui lòng thử lại" },

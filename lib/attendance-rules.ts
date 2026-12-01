@@ -13,13 +13,13 @@ export function getCooldownRemainingSeconds(
   return Math.max(0, Math.ceil(remainingMs / 1000));
 }
 
-export function formatCooldownWait(remainingSeconds: number): string {
+export function formatCooldownWait(remainingSeconds: number, locale: "vi" | "en" = "vi"): string {
   if (remainingSeconds >= 60) {
     const minutes = Math.floor(remainingSeconds / 60);
     const seconds = remainingSeconds % 60;
-    return `${minutes} phút ${seconds} giây`;
+    return locale === "en" ? `${minutes} min ${seconds} sec` : `${minutes} phút ${seconds} giây`;
   }
-  return `${remainingSeconds} giây`;
+  return locale === "en" ? `${remainingSeconds} sec` : `${remainingSeconds} giây`;
 }
 
 function getLabDateParts(date: Date) {

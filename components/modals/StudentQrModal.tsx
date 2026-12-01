@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { QrCode, X, Download, Mail, RefreshCw, ShieldCheck, AlertCircle } from "lucide-react";
 import { getAssetPath } from "@/lib/asset-path";
+import { useLanguage } from "@/lib/language-context";
 
 interface StudentQrModalProps {
   student: any;
@@ -21,6 +22,8 @@ export default function StudentQrModal({
   onClose,
   onUpdated,
 }: StudentQrModalProps) {
+  const { lang, t } = useLanguage();
+  const copy = t.studentQr;
   const [ttlDays, setTtlDays] = useState<number>(90);
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [qrVersion, setQrVersion] = useState<number>(student?.qrVersion || 1);
@@ -56,10 +59,10 @@ export default function StudentQrModal({
         setQrSentAt(data.qrSentAt);
         setExpiresAtSec(data.expiresAtSec || 0);
       } else {
-        setFeedback({ ok: false, text: data.message || "Không thể tải mã QR." });
+        setFeedback({ ok: false, text: lang === "en" ? copy.loadError : data.message || copy.loadError });
       }
     } catch (e: any) {
-      setFeedback({ ok: false, text: "Lỗi kết nối: " + e.message });
+      setFeedback({ ok: false, text: `${copy.connectionError} ${lang === "en" ? "Unable to reach the server." : e.message}` });
     } finally {
       setLoading(false);
     }
@@ -76,7 +79,7 @@ export default function StudentQrModal({
     if (
       action === "REISSUE" &&
       !confirm(
-        `Thu hồi thẻ QR hiện tại và cấp mã mới cho ${student.fullName}? Mã cũ sẽ lập tức mất hiệu lực khi quét!`
+        `${copy.revokeConfirm} ${student.fullName}? ${lang === "en" ? "The old code will stop working immediately." : "Mã cũ sẽ lập tức mất hiệu lực khi quét!"}`
       )
     ) {
       return;
@@ -102,13 +105,13 @@ export default function StudentQrModal({
         setQrSentAt(data.qrSentAt);
         setExpiresAtSec(data.expiresAtSec || 0);
         const sentOk = data.emailResult ? Boolean(data.emailResult.sent) : true;
-        setFeedback({ ok: sentOk, text: data.message });
+        setFeedback({ ok: sentOk, text: lang === "en" ? (sentOk ? "QR card email sent." : "QR card created, but email delivery failed.") : data.message });
         onUpdated();
       } else {
-        setFeedback({ ok: false, text: data.message || "Thao tác thất bại." });
+        setFeedback({ ok: false, text: lang === "en" ? copy.actionFailed : data.message || copy.actionFailed });
       }
     } catch (e: any) {
-      setFeedback({ ok: false, text: "Lỗi kết nối: " + e.message });
+      setFeedback({ ok: false, text: `${copy.connectionError} ${lang === "en" ? "Unable to reach the server." : e.message}` });
     } finally {
       setBusyAction(null);
     }
@@ -128,7 +131,7 @@ export default function StudentQrModal({
         <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-rose-50/50">
           <div className="flex items-center gap-2 text-rose-700">
             <QrCode className="h-5 w-5" />
-            <h3 className="font-bold text-sm">Thẻ QR điểm danh cá nhân</h3>
+            <h3 className="font-bold text-sm">{copy.title}</h3>
           </div>
           <button
             onClick={onClose}
@@ -150,12 +153,12 @@ export default function StudentQrModal({
             <div className="text-right shrink-0 space-y-1">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
                 <ShieldCheck className="h-3 w-3" />
-                Đang hoạt động
+                {copy.active}
               </span>
               <div className="text-[10px] text-gray-400">
                 {qrSentAt
-                  ? `Đã gửi: ${new Date(qrSentAt).toLocaleDateString("vi-VN")}`
-                  : "Chưa gửi email"}
+                  ? `${copy.emailSent} ${new Date(qrSentAt).toLocaleDateString(lang === "en" ? "en-US" : "vi-VN")}`
+                  : copy.notSent}
               </div>
             </div>
           </div>
@@ -163,7 +166,7 @@ export default function StudentQrModal({
           <div className="bg-gray-50 border border-gray-200 rounded-2xl p-4 flex flex-col items-center">
             {loading ? (
               <div className="h-52 w-52 flex items-center justify-center text-gray-400">
-                Đang tạo mã QR ký HMAC...
+                {copy.signing}
               </div>
             ) : qrDataUrl ? (
               <img
@@ -174,20 +177,20 @@ export default function StudentQrModal({
             ) : null}
 
             <div className="mt-3 flex items-center gap-2 text-[11px] text-gray-600">
-              <span>Thời hạn hiệu lực:</span>
+              <span>{copy.validity}</span>
               <select
                 value={ttlDays}
                 onChange={(e) => setTtlDays(Number(e.target.value))}
                 className="bg-white border border-gray-200 rounded-lg px-2 py-1 text-gray-700 font-medium focus:outline-none focus:border-rose-400"
               >
-                <option value={90}>90 ngày (1 học kỳ)</option>
-                <option value={180}>180 ngày (1 năm)</option>
-                <option value={0}>Không hết hạn</option>
+                <option value={90}>{copy.days90}</option>
+                <option value={180}>{copy.days180}</option>
+                <option value={0}>{copy.noExpiry}</option>
               </select>
             </div>
             {expiresAtSec > 0 && (
               <div className="text-[10px] text-gray-400 mt-1">
-                Hết hạn vào: {new Date(expiresAtSec * 1000).toLocaleDateString("vi-VN")}
+                {copy.expires} {new Date(expiresAtSec * 1000).toLocaleDateString(lang === "en" ? "en-US" : "vi-VN")}
               </div>
             )}
           </div>
@@ -213,7 +216,7 @@ export default function StudentQrModal({
               className="px-3 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition disabled:opacity-50"
             >
               <Download className="h-3.5 w-3.5" />
-              Tải ảnh PNG
+              {copy.downloadPng}
             </button>
             <button
               type="button"
@@ -222,7 +225,7 @@ export default function StudentQrModal({
               className="px-3 py-2.5 bg-rose-500 hover:bg-rose-600 text-white rounded-xl font-semibold flex items-center justify-center gap-1.5 shadow-xs transition disabled:opacity-50"
             >
               <Mail className="h-3.5 w-3.5" />
-              {busyAction === "SEND_EMAIL" ? "Đang gửi..." : "Gửi vào email"}
+              {busyAction === "SEND_EMAIL" ? copy.sending : copy.sendEmail}
             </button>
           </div>
 
@@ -234,8 +237,8 @@ export default function StudentQrModal({
           >
             <RefreshCw className={`h-3.5 w-3.5 ${busyAction === "REISSUE" ? "animate-spin" : ""}`} />
             {busyAction === "REISSUE"
-              ? "Đang cấp lại..."
-              : "Cấp lại mã QR mới (thu hồi mã cũ)"}
+              ? copy.reissuing
+              : copy.reissue}
           </button>
         </div>
       </div>

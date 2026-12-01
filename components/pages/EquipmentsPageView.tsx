@@ -14,8 +14,10 @@ import {
   Barcode,
 } from "lucide-react";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { useLanguage } from "@/lib/language-context";
 
 function EquipmentsContent() {
+  const { lang, t } = useLanguage();
   const [equipments, setEquipments] = useState<any[]>([]);
   const [labs, setLabs] = useState<any[]>([]);
   const [selectedLabId, setSelectedLabId] = useState<string>("ALL");
@@ -88,10 +90,10 @@ function EquipmentsContent() {
           <div>
             <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
               <Barcode className="h-6 w-6 text-red-600" />
-              QUẢN LÝ THIẾT BỊ & IN NHÃN BARCODE PHÒNG LAB
+              {t.equipment.title}
             </h1>
             <p className="text-xs text-gray-500">
-              In tem Code 128 dán CPU máy tính trạm và kiểm tra trạng thái hoạt động
+              {t.equipment.subtitle}
             </p>
           </div>
         </div>
@@ -102,7 +104,7 @@ function EquipmentsContent() {
             className="px-4 py-2 bg-white hover:bg-gray-50 text-gray-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 border border-gray-300 shadow-sm transition"
           >
             <Plus className="h-4 w-4 text-emerald-600" />
-            Tạo tem barcode hàng loạt
+            {t.equipment.batchPrint}
           </button>
 
           <button
@@ -110,7 +112,7 @@ function EquipmentsContent() {
             className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition transform hover:-translate-y-0.5 active:translate-y-0"
           >
             <Printer className="h-4 w-4" />
-            In bảng tem barcode (PDF / A4)
+            {t.equipment.print}
           </button>
         </div>
       </header>
@@ -122,7 +124,7 @@ function EquipmentsContent() {
             <Search className="h-4 w-4 text-gray-400 absolute left-3 top-2.5" />
             <input
               type="text"
-              placeholder="Tìm theo mã barcode (vd: EQ-LAB801...) hoặc tên máy..."
+              placeholder={t.equipment.search}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full bg-white border border-gray-300 rounded-lg pl-9 pr-4 py-2 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-red-500 shadow-sm"
@@ -136,7 +138,7 @@ function EquipmentsContent() {
               onChange={(e) => setSelectedLabId(e.target.value)}
               className="bg-transparent text-gray-800 font-medium focus:outline-none cursor-pointer"
             >
-              <option value="ALL">Tất cả phòng Lab</option>
+              <option value="ALL">{t.equipment.allLabs}</option>
               {labs.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.labCode} - {l.labName}
@@ -153,7 +155,7 @@ function EquipmentsContent() {
                 statusFilter === "ALL" ? "bg-white text-gray-900 shadow-sm" : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              Tất cả ({equipments.length})
+              {t.equipment.all} ({equipments.length})
             </button>
             <button
               onClick={() => setStatusFilter("GOOD")}
@@ -164,7 +166,7 @@ function EquipmentsContent() {
               }`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-              Tốt ({equipments.filter((e) => e.status === "GOOD").length})
+              {t.equipment.good} ({equipments.filter((e) => e.status === "GOOD").length})
             </button>
             <button
               onClick={() => setStatusFilter("BROKEN")}
@@ -175,7 +177,7 @@ function EquipmentsContent() {
               }`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-rose-600" />
-              Hỏng ({equipments.filter((e) => e.status === "BROKEN").length})
+              {t.equipment.broken} ({equipments.filter((e) => e.status === "BROKEN").length})
             </button>
             <button
               onClick={() => setStatusFilter("REPAIRING")}
@@ -186,13 +188,13 @@ function EquipmentsContent() {
               }`}
             >
               <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
-              Sửa ({equipments.filter((e) => e.status === "REPAIRING").length})
+              {t.equipment.repairing} ({equipments.filter((e) => e.status === "REPAIRING").length})
             </button>
           </div>
         </div>
 
         <div className="text-xs text-gray-500">
-          Hiển thị: <span className="font-bold text-gray-900">{filteredEquipments.length}</span> / {equipments.length} thiết bị
+          {t.equipment.showing} <span className="font-bold text-gray-900">{filteredEquipments.length}</span> / {equipments.length} {t.equipment.devices}
         </div>
       </div>
 
@@ -205,9 +207,9 @@ function EquipmentsContent() {
               <Printer className="h-5 w-5" />
             </div>
             <div>
-              <div className="font-bold text-gray-900">Chế độ in tem dán Chuẩn A4 Decal</div>
+              <div className="font-bold text-gray-900">{t.equipment.printGuideTitle}</div>
               <div className="text-gray-500 text-[11px]">
-                Nhấn nút &ldquo;In Bảng Tem Barcode&rdquo; ở góc trên. Trình duyệt sẽ tự động xếp các tem vừa vặn 3 cột trên khổ giấy A4 để dán lên vỏ máy tính trạm.
+                {t.equipment.printGuide}
               </div>
             </div>
           </div>
@@ -220,15 +222,15 @@ function EquipmentsContent() {
               <BarcodeLabel
                 value={eq.equipmentBarcode}
                 title={eq.equipmentName}
-                subtitle={eq.labRoom?.labName || "KHOA CNTT - ĐH VĂN LANG"}
-                footerText={`Cơ sở 3 - ${eq.labRoom?.building || "Tòa G"}`}
+                subtitle={eq.labRoom?.labName || (lang === "en" ? "FACULTY OF IT - VAN LANG UNIVERSITY" : "KHOA CNTT - ĐH VĂN LANG")}
+                footerText={`${lang === "en" ? "Campus 3" : "Cơ sở 3"} - ${eq.labRoom?.building || (lang === "en" ? "Building G" : "Tòa G")}`}
               />
 
               {/* Badges trạng thái chỉ hiển thị trên màn hình Web */}
               <div className="print:hidden mt-2 flex items-center gap-2 text-[11px]">
                 <button
                   onClick={() => handleToggleStatus(eq.id, eq.status)}
-                  title="Nhấn để đổi trạng thái thiết bị (Tốt -> Hỏng -> Đang sửa)"
+                  title={t.equipment.toggleStatus}
                   className={`px-3 py-1 rounded-full font-semibold transition cursor-pointer hover:opacity-85 shadow-sm active:scale-95 ${
                     eq.status === "GOOD"
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
@@ -237,12 +239,12 @@ function EquipmentsContent() {
                       : "bg-amber-50 text-amber-700 border border-amber-200"
                   }`}
                 >
-                  ● {eq.status === "GOOD" ? "Hoạt động tốt" : eq.status === "BROKEN" ? "Hỏng hóc" : "Đang sửa"}
+                  ● {eq.status === "GOOD" ? t.equipment.working : eq.status === "BROKEN" ? t.equipment.damaged : t.equipment.repairing}
                 </button>
 
                 {eq.incidents?.length > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-semibold border border-rose-200">
-                    {eq.incidents.length} sự cố mở
+                    {eq.incidents.length} {t.equipment.openIncidents}
                   </span>
                 )}
               </div>
@@ -252,7 +254,7 @@ function EquipmentsContent() {
 
         {filteredEquipments.length === 0 && !loading && (
           <div className="text-center py-16 text-gray-400">
-            Không tìm thấy thiết bị nào khớp với từ khóa tìm kiếm.
+            {t.equipment.noResults}
           </div>
         )}
       </main>
@@ -263,15 +265,15 @@ function EquipmentsContent() {
           <div className="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-6 shadow-2xl">
             <h3 className="text-base font-bold text-gray-900 mb-2 flex items-center gap-2">
               <Barcode className="h-5 w-5 text-red-600" />
-              TẠO TEM BARCODE HÀNG LOẠT (BATCH)
+              {t.equipment.batchTitle}
             </h3>
             <p className="text-xs text-gray-500 mb-4">
-              Tạo nhanh chuỗi mã vạch từ PC01 đến PC40 cho toàn bộ phòng máy Lab.
+              {t.equipment.batchDescription}
             </p>
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="text-gray-600 block mb-1">Tiền tố mã vạch (Barcode Prefix):</label>
+                <label className="text-gray-600 block mb-1">{t.equipment.prefix}</label>
                 <input
                   type="text"
                   value={batchPrefix}
@@ -283,7 +285,7 @@ function EquipmentsContent() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-gray-600 block mb-1">Bắt đầu từ số:</label>
+                  <label className="text-gray-600 block mb-1">{t.equipment.startingNumber}</label>
                   <input
                     type="number"
                     value={batchStart}
@@ -292,7 +294,7 @@ function EquipmentsContent() {
                   />
                 </div>
                 <div>
-                  <label className="text-gray-600 block mb-1">Số lượng máy (Count):</label>
+                  <label className="text-gray-600 block mb-1">{t.equipment.deviceCount}</label>
                   <input
                     type="number"
                     value={batchCount}
@@ -303,7 +305,7 @@ function EquipmentsContent() {
               </div>
 
               <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 text-[11px] text-gray-700">
-                <span className="text-gray-500">Mẫu mã vạch sẽ tạo:</span>
+                <span className="text-gray-500">{t.equipment.preview}</span>
                 <div className="text-emerald-700 font-mono font-bold mt-1">
                   {batchPrefix}01 &rarr; {batchPrefix}
                   {batchCount < 10 ? `0${batchCount}` : batchCount}
@@ -316,18 +318,18 @@ function EquipmentsContent() {
                 onClick={() => setShowBatchModal(false)}
                 className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-semibold"
               >
-                Hủy
+                {t.equipment.cancel}
               </button>
               <button
                 onClick={() => {
                   alert(
-                    `Đã tạo cấu hình lô ${batchCount} tem Barcode từ ${batchPrefix}01 đến ${batchPrefix}${batchCount}!`
+                    `${t.equipment.batchCreated} ${batchPrefix}01 - ${batchPrefix}${batchCount}`
                   );
                   setShowBatchModal(false);
                 }}
                 className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-bold rounded-lg text-xs shadow-sm"
               >
-                Xác nhận tạo lô tem
+                {t.equipment.confirmBatch}
               </button>
             </div>
           </div>

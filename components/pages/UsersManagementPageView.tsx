@@ -20,9 +20,12 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { useLanguage } from "@/lib/language-context";
 
 function UsersManagementContent() {
   const { user, role: userRole } = useAuth();
+  const { lang, t } = useLanguage();
+  const copy = t.usersPage;
   const [users, setUsers] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [showAddModal, setShowAddModal] = useState(false);
@@ -87,12 +90,12 @@ function UsersManagementContent() {
         setPhone("");
         setPassword("123456");
         loadUsers();
-        showToast(`Đã tạo mới tài khoản "${addedName}" thành công!`, "success");
+        showToast(`${copy.created} ${addedName}`, "success");
       } else {
-        showToast("Lỗi: " + data.message, "error");
+        showToast(`${copy.error} ${lang === "en" ? "Unable to create the account." : data.message}`, "error");
       }
     } catch (err: any) {
-      showToast("Lỗi kết nối: " + err.message, "error");
+      showToast(`${copy.connectionError} ${lang === "en" ? "Unable to reach the server." : err.message}`, "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -100,8 +103,8 @@ function UsersManagementContent() {
 
   const handleDeleteUser = async (id: string, name: string, isPendingReject = false) => {
     const confirmText = isPendingReject
-      ? `Bạn có chắc chắn muốn từ chối và hủy yêu cầu đăng ký của "${name}"?`
-      : `Bạn có chắc chắn muốn xóa tài khoản "${name}" khỏi hệ thống?`;
+      ? `${copy.confirmReject} "${name}"?`
+      : `${copy.confirmDelete} "${name}"?`;
     if (!confirm(confirmText)) return;
     try {
       const res = await fetch(`/api/users?id=${id}`, { method: "DELETE" });
@@ -110,15 +113,15 @@ function UsersManagementContent() {
         loadUsers();
         showToast(
           isPendingReject
-            ? `Đã từ chối yêu cầu đăng ký của "${name}".`
-            : `Đã xóa tài khoản "${name}" khỏi hệ thống!`,
+            ? `${copy.rejected} ${name}`
+            : `${copy.removed} ${name}`,
           "info"
         );
       } else {
-        showToast("Lỗi: " + data.message, "error");
+        showToast(`${copy.error} ${lang === "en" ? "Unable to delete the account." : data.message}`, "error");
       }
     } catch (err: any) {
-      showToast("Lỗi khi xóa: " + err.message, "error");
+      showToast(`${copy.deleteError} ${lang === "en" ? "Unable to delete the account." : err.message}`, "error");
     }
   };
 
@@ -126,12 +129,12 @@ function UsersManagementContent() {
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   const handleToggleActive = async (id: string, nextActive: boolean, name: string, isFromPending = false) => {
-    const actionLabel = isFromPending
-      ? "duyệt và kích hoạt"
+    const confirmation = isFromPending
+      ? copy.confirmApprove
       : nextActive
-      ? "mở khóa"
-      : "tạm khóa";
-    if (!confirm(`Bạn có chắc chắn muốn ${actionLabel} tài khoản "${name}"?`)) return;
+      ? copy.confirmUnlock
+      : copy.confirmLock;
+    if (!confirm(`${confirmation} "${name}"?`)) return;
     setActionLoadingId(id);
     try {
       const res = await fetch("/api/users", {
@@ -143,14 +146,14 @@ function UsersManagementContent() {
       if (data.success) {
         loadUsers();
         showToast(
-          data.message || (nextActive ? `Đã kích hoạt tài khoản "${name}"!` : `Đã tạm khóa tài khoản "${name}"!`),
+          isFromPending ? `${copy.approved} ${name}` : nextActive ? `${copy.unlockedSuccess} ${name}` : `${copy.lockedSuccess} ${name}`,
           nextActive ? "success" : "info"
         );
       } else {
-        showToast("Lỗi: " + data.message, "error");
+        showToast(`${copy.error} ${lang === "en" ? "Unable to update the account." : data.message}`, "error");
       }
     } catch (err: any) {
-      showToast("Lỗi kết nối: " + err.message, "error");
+      showToast(`${copy.connectionError} ${lang === "en" ? "Unable to reach the server." : err.message}`, "error");
     } finally {
       setActionLoadingId(null);
     }
@@ -202,7 +205,7 @@ function UsersManagementContent() {
           <button
             onClick={() => setToast(null)}
             className="p-1 hover:bg-black/5 rounded-lg transition text-gray-500 hover:text-gray-800 ml-1 cursor-pointer"
-            title="Đóng thông báo"
+            title={copy.closeNotice}
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -216,10 +219,10 @@ function UsersManagementContent() {
             <div>
               <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
                 <Shield className="h-6 w-6 text-red-600" />
-                QUẢN LÝ TÀI KHOẢN
+                {copy.title}
               </h1>
               <p className="text-xs text-gray-500">
-                Khoa Công nghệ Thông tin - Trường Đại học Văn Lang • Quản lý danh sách tài khoản Giảng viên & Cán bộ hướng dẫn
+                {copy.subtitle}
               </p>
             </div>
           </div>
@@ -229,7 +232,7 @@ function UsersManagementContent() {
             className="px-4 py-2.5 bg-red-600 hover:bg-red-500 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer"
           >
             <UserPlus className="h-4 w-4" />
-            Thêm tài khoản
+            {copy.add}
           </button>
         </header>
 
@@ -239,7 +242,7 @@ function UsersManagementContent() {
             <Search className="h-4 w-4 text-gray-400 absolute left-3 top-3" />
             <input
               type="text"
-              placeholder="Tìm theo tên đăng nhập, họ và tên hoặc email..."
+              placeholder={copy.search}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full bg-white border border-gray-200 rounded-xl pl-9 pr-4 py-2.5 text-xs text-gray-900 placeholder-gray-400 focus:outline-none focus:border-red-500 shadow-sm"
@@ -255,7 +258,7 @@ function UsersManagementContent() {
                   : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              Tất cả ({nonAdminUsers.length})
+              {copy.all} ({nonAdminUsers.length})
             </button>
             <button
               onClick={() => setStatusFilter("PENDING")}
@@ -265,7 +268,7 @@ function UsersManagementContent() {
                   : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              Chờ duyệt
+              {copy.pending}
               {pendingUsersCount > 0 && (
                 <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
                   {pendingUsersCount}
@@ -280,7 +283,7 @@ function UsersManagementContent() {
                   : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              Hoạt động ({activeUsersCount})
+              {copy.active} ({activeUsersCount})
             </button>
             <button
               onClick={() => setStatusFilter("LOCKED")}
@@ -290,7 +293,7 @@ function UsersManagementContent() {
                   : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              Đã khóa
+              {copy.locked}
               {lockedUsersCount > 0 && (
                 <span className="w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] flex items-center justify-center font-bold">
                   {lockedUsersCount}
@@ -304,9 +307,9 @@ function UsersManagementContent() {
         {filteredUsers.length === 0 ? (
           <div className="bg-white rounded-2xl border border-gray-200 p-12 text-center shadow-sm space-y-3">
             <Shield className="h-10 w-10 text-gray-300 mx-auto" />
-            <h3 className="text-sm font-bold text-gray-700">Chưa có tài khoản nào trong danh sách</h3>
+            <h3 className="text-sm font-bold text-gray-700">{copy.noAccounts}</h3>
             <p className="text-xs text-gray-400 max-w-sm mx-auto">
-              Bấm nút &ldquo;Thêm tài khoản&rdquo;
+              {copy.addHint}
             </p>
           </div>
         ) : (
@@ -331,30 +334,30 @@ function UsersManagementContent() {
                         }`}
                       >
                         {isPending ? <GraduationCap className="h-3 w-3" /> : <Shield className="h-3 w-3" />}
-                        {isPending ? "Đăng ký mới" : "Giảng viên / Quản lý ca trực"}
+                        {isPending ? copy.newRegistration : copy.lecturer}
                       </span>
 
                       {isPending ? (
                         <span className="text-[10px] font-mono text-amber-800 bg-amber-50 border border-amber-300 px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1">
                           <Clock className="h-3 w-3 text-amber-600" />
-                          Chờ duyệt
+                          {copy.pending}
                         </span>
                       ) : isLocked ? (
                         <span className="text-[10px] font-mono text-rose-700 bg-rose-50 border border-rose-300 px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1">
                           <Lock className="h-3 w-3 text-rose-600" />
-                          Đã khóa
+                          {copy.locked}
                         </span>
                       ) : (
                         <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
                           <CheckCircle className="h-3 w-3" />
-                          Hoạt động
+                          {copy.active}
                         </span>
                       )}
                     </div>
 
                     <div>
                       <h3 className="text-base font-bold text-gray-900">{u.fullName}</h3>
-                      <div className="text-xs text-gray-500 font-mono mt-0.5">Tài khoản: {u.username}</div>
+                      <div className="text-xs text-gray-500 font-mono mt-0.5">{copy.username} {u.username}</div>
                     </div>
 
                     <div className="space-y-1.5 text-xs text-gray-500 pt-2 border-t border-gray-100">
@@ -381,16 +384,16 @@ function UsersManagementContent() {
                           className="flex-1 py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer disabled:opacity-50"
                         >
                           <CheckCircle className="h-3.5 w-3.5" />
-                          {actionLoadingId === u.id ? "Đang xử lý..." : "Duyệt tài khoản"}
+                          {actionLoadingId === u.id ? copy.approving : copy.approve}
                         </button>
                         <button
                           onClick={() => handleDeleteUser(u.id, u.fullName, true)}
                           disabled={actionLoadingId === u.id}
                           className="py-1.5 px-3 bg-gray-100 hover:bg-rose-50 active:scale-95 text-gray-700 hover:text-rose-700 border border-gray-200 hover:border-rose-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50 shadow-2xs"
-                          title="Từ chối yêu cầu đăng ký"
+                          title={copy.reject}
                         >
                           <X className="h-3.5 w-3.5" />
-                          Từ chối
+                          {copy.reject}
                         </button>
                       </div>
                     ) : isLocked ? (
@@ -399,19 +402,19 @@ function UsersManagementContent() {
                           onClick={() => handleToggleActive(u.id, true, u.fullName, false)}
                           disabled={actionLoadingId === u.id}
                           className="py-1.5 px-3 bg-emerald-50 hover:bg-emerald-100 active:scale-95 text-emerald-800 border border-emerald-200 hover:border-emerald-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 shadow-2xs"
-                          title="Mở khóa tài khoản"
+                          title={copy.unlock}
                         >
                           <Unlock className="h-3.5 w-3.5 text-emerald-600" />
-                          {actionLoadingId === u.id ? "Đang mở..." : "Mở khóa"}
+                          {actionLoadingId === u.id ? copy.unlocking : copy.unlock}
                         </button>
                         <button
                           onClick={() => handleDeleteUser(u.id, u.fullName, false)}
                           disabled={actionLoadingId === u.id}
                           className="py-1.5 px-3 bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 border border-rose-200 hover:border-rose-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 shadow-2xs"
-                          title="Xóa tài khoản"
+                          title={copy.delete}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                          Xóa
+                          {copy.delete}
                         </button>
                       </div>
                     ) : (
@@ -420,19 +423,19 @@ function UsersManagementContent() {
                           onClick={() => handleToggleActive(u.id, false, u.fullName, false)}
                           disabled={actionLoadingId === u.id}
                           className="py-1.5 px-3 bg-amber-50 hover:bg-amber-100 active:scale-95 text-amber-800 border border-amber-200 hover:border-amber-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 shadow-2xs"
-                          title="Tạm khóa tài khoản"
+                          title={copy.lock}
                         >
                           <Lock className="h-3.5 w-3.5 text-amber-600" />
-                          {actionLoadingId === u.id ? "Đang khóa..." : "Khóa"}
+                          {actionLoadingId === u.id ? copy.locking : copy.lock}
                         </button>
                         <button
                           onClick={() => handleDeleteUser(u.id, u.fullName, false)}
                           disabled={actionLoadingId === u.id}
                           className="py-1.5 px-3 bg-rose-50 hover:bg-rose-100 active:scale-95 text-rose-700 border border-rose-200 hover:border-rose-300 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 shadow-2xs"
-                          title="Xóa tài khoản"
+                          title={copy.delete}
                         >
                           <Trash2 className="h-3.5 w-3.5 text-rose-600" />
-                          Xóa
+                          {copy.delete}
                         </button>
                       </div>
                     )}
@@ -449,7 +452,7 @@ function UsersManagementContent() {
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-6 shadow-2xl">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-4">
-              <h3 className="text-base font-bold text-gray-900">Thêm tài khoản</h3>
+              <h3 className="text-base font-bold text-gray-900">{copy.add}</h3>
               <button onClick={() => setShowAddModal(false)} className="text-gray-400 hover:text-gray-700">
                 <X className="h-5 w-5" />
               </button>
@@ -457,11 +460,11 @@ function UsersManagementContent() {
 
             <form onSubmit={handleAddUser} className="space-y-3.5 text-xs">
               <div>
-                <label className="text-gray-700 font-medium block mb-1">Tên đăng nhập / Mã tài khoản:</label>
+                <label className="text-gray-700 font-medium block mb-1">{copy.usernameLabel}</label>
                 <input
                   type="text"
                   required
-                  placeholder="vd: gv01 hoặc canbo01"
+                  placeholder={lang === "en" ? "e.g. lecturer01 or staff01" : "vd: gv01 hoặc canbo01"}
                   value={studentCode}
                   onChange={(e) => setStudentCode(e.target.value)}
                   className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-gray-900 font-mono focus:outline-none focus:border-red-500 focus:bg-white"
@@ -469,11 +472,11 @@ function UsersManagementContent() {
               </div>
 
               <div>
-                <label className="text-gray-700 font-medium block mb-1">Họ và tên:</label>
+                <label className="text-gray-700 font-medium block mb-1">{copy.fullName}</label>
                 <input
                   type="text"
                   required
-                  placeholder="vd: Nguyễn Văn A"
+                  placeholder={lang === "en" ? "e.g. Nguyen Van A" : "vd: Nguyễn Văn A"}
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:border-red-500 focus:bg-white"
@@ -485,7 +488,7 @@ function UsersManagementContent() {
                 <input
                   type="email"
                   required
-                  placeholder="vd: nguyenvana@vanlanguni.vn"
+                  placeholder={lang === "en" ? "e.g. name@vanlanguni.vn" : "vd: nguyenvana@vanlanguni.vn"}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:border-red-500 focus:bg-white"
@@ -494,10 +497,10 @@ function UsersManagementContent() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-gray-700 font-medium block mb-1">Số điện thoại:</label>
+                  <label className="text-gray-700 font-medium block mb-1">{copy.phone}</label>
                   <input
                     type="text"
-                    placeholder="vd: 0981234567"
+                    placeholder={lang === "en" ? "e.g. +84 981 234 567" : "vd: 0981234567"}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:border-red-500 focus:bg-white"
@@ -505,19 +508,19 @@ function UsersManagementContent() {
                 </div>
 
                 <div>
-                  <label className="text-gray-700 font-medium block mb-1">Vai trò:</label>
+                  <label className="text-gray-700 font-medium block mb-1">{copy.role}</label>
                   <select
                     value={role}
                     onChange={(e) => setRole(e.target.value)}
                     className="w-full bg-gray-50 border border-gray-300 rounded-lg px-3 py-2 text-gray-900 focus:outline-none focus:border-red-500 focus:bg-white font-semibold"
                   >
-                    <option value="LECTURER">Giảng viên / Quản lý ca trực</option>
+                    <option value="LECTURER">{copy.lecturer}</option>
                   </select>
                 </div>
               </div>
 
               <div>
-                <label className="text-gray-700 font-medium block mb-1">Mật khẩu ban đầu:</label>
+                <label className="text-gray-700 font-medium block mb-1">{copy.initialPassword}</label>
                 <input
                   type="text"
                   placeholder="123456"
@@ -533,14 +536,14 @@ function UsersManagementContent() {
                   onClick={() => setShowAddModal(false)}
                   className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl text-xs font-semibold transition active:scale-95 cursor-pointer"
                 >
-                  Hủy
+                  {copy.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
                   className="px-4 py-2 bg-red-600 hover:bg-red-500 active:scale-95 text-white font-bold rounded-xl text-xs shadow-xs transition cursor-pointer disabled:opacity-50"
                 >
-                  {isSubmitting ? "Đang lưu..." : "Lưu tài khoản"}
+                  {isSubmitting ? copy.saving : copy.save}
                 </button>
               </div>
             </form>

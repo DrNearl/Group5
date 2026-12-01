@@ -22,6 +22,7 @@ import {
 import { useRouter } from "next/navigation";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { useAuth } from "@/lib/auth-context";
+import { useLanguage } from "@/lib/language-context";
 
 interface QrSessionData {
   token: string;
@@ -34,6 +35,7 @@ interface QrSessionData {
 function QrStationContent() {
   const router = useRouter();
   const { role } = useAuth();
+  const { lang, t } = useLanguage();
   const [showPinModal, setShowPinModal] = useState<boolean>(false);
   const [pinCode, setPinCode] = useState<string>("");
   const [pinError, setPinError] = useState<string | null>(null);
@@ -53,7 +55,7 @@ function QrStationContent() {
       setShowPinModal(false);
       router.push("/");
     } else {
-      setPinError("Mã PIN bảo vệ không chính xác! (Mặc định: 1234)");
+      setPinError(lang === "en" ? "Incorrect kiosk PIN. (Default: 1234)" : "Mã PIN bảo vệ không chính xác! (Mặc định: 1234)");
     }
   };
 
@@ -62,14 +64,14 @@ function QrStationContent() {
     const updateTime = () => {
       const now = new Date();
       setCurrentTime(
-        now.toLocaleTimeString("vi-VN", {
+        now.toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN", {
           hour: "2-digit",
           minute: "2-digit",
           second: "2-digit",
         })
       );
       setCurrentDate(
-        now.toLocaleDateString("vi-VN", {
+        now.toLocaleDateString(lang === "en" ? "en-US" : "vi-VN", {
           weekday: "long",
           year: "numeric",
           month: "long",
@@ -80,7 +82,7 @@ function QrStationContent() {
     updateTime();
     const timer = setInterval(updateTime, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [lang]);
 
   // 2. Fetch mã QR Token mới mỗi 20 giây
   const fetchNewQrToken = useCallback(async () => {
@@ -155,16 +157,16 @@ function QrStationContent() {
     if (!checkOut) {
       const elapsedSec = Math.max(1, Math.floor((Date.now() - new Date(checkIn).getTime()) / 1000));
       const m = Math.floor(elapsedSec / 60);
-      return m > 0 ? `Đang có mặt (${m} phút)` : "Đang có mặt (< 1 phút)";
+      return m > 0 ? (lang === "en" ? `Present (${m} min)` : `Đang có mặt (${m} phút)`) : (lang === "en" ? "Present (< 1 min)" : "Đang có mặt (< 1 phút)");
     }
     const ms = new Date(checkOut).getTime() - new Date(checkIn).getTime();
     const totalSec = Math.max(1, Math.floor(ms / 1000));
     const h = Math.floor(totalSec / 3600);
     const m = Math.floor((totalSec % 3600) / 60);
     const s = totalSec % 60;
-    if (h > 0) return `${h} giờ ${m} phút ${s} giây`;
-    if (m > 0) return `${m} phút ${s} giây`;
-    return `${s} giây`;
+    if (h > 0) return lang === "en" ? `${h} hr ${m} min ${s} sec` : `${h} giờ ${m} phút ${s} giây`;
+    if (m > 0) return lang === "en" ? `${m} min ${s} sec` : `${m} phút ${s} giây`;
+    return lang === "en" ? `${s} sec` : `${s} giây`;
   };
 
   return (
@@ -174,20 +176,20 @@ function QrStationContent() {
         <div className="flex items-center gap-3">
           <div
             className="h-9 w-9 rounded-xl bg-gradient-to-tr from-red-600 to-orange-500 flex items-center justify-center shadow-sm text-white flex-shrink-0"
-            title="Trạm Dynamic QR Code"
+            title={lang === "en" ? "Dynamic QR station" : "Trạm Dynamic QR Code"}
           >
             <QrCode className="h-5 w-5" />
           </div>
           <div>
             <h1 className="text-lg font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
-              TRẠM ĐIỂM DANH MÃ QR PHÒNG LAB
+              {lang === "en" ? "LAB QR ATTENDANCE STATION" : "TRẠM ĐIỂM DANH MÃ QR PHÒNG LAB"}
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 tracking-normal flex items-center gap-1">
                 <RefreshCw className="h-3 w-3 text-emerald-600" />
-                TỰ ĐỘNG CẬP NHẬT
+                {lang === "en" ? "AUTO-REFRESH" : "TỰ ĐỘNG CẬP NHẬT"}
               </span>
             </h1>
             <p className="text-xs text-gray-500 font-medium">
-              Sinh viên dùng điện thoại quét mã QR để điểm danh ca trực
+              {lang === "en" ? "Students can scan the QR code with a phone to check in for their shift." : "Sinh viên dùng điện thoại quét mã QR để điểm danh ca trực"}
             </p>
           </div>
         </div>
@@ -197,15 +199,15 @@ function QrStationContent() {
           <div className="bg-gray-100 px-3.5 py-2 rounded-xl border border-gray-200 text-xs flex items-center gap-2.5">
             <Laptop className="h-4 w-4 text-emerald-600 flex-shrink-0" />
             <div>
-              <div className="text-[10px] text-gray-500 uppercase font-semibold">Phòng máy:</div>
-              <div className="font-bold text-gray-900">Phòng 5.18 - Lầu 5, Tòa A (Cơ sở chính)</div>
+              <div className="text-[10px] text-gray-500 uppercase font-semibold">{lang === "en" ? "Lab:" : "Phòng máy:"}</div>
+              <div className="font-bold text-gray-900">{lang === "en" ? "Room 5.18 - Floor 5, Building A (Main Campus)" : "Phòng 5.18 - Lầu 5, Tòa A (Cơ sở chính)"}</div>
             </div>
           </div>
 
           <button
             onClick={() => setIsSoundEnabled(!isSoundEnabled)}
             className="px-3 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-xs flex items-center gap-2 transition shadow-sm"
-            title={isSoundEnabled ? "Nhấn để tắt âm thanh chuông" : "Nhấn để bật âm thanh chuông"}
+            title={isSoundEnabled ? (lang === "en" ? "Mute sound" : "Nhấn để tắt âm thanh chuông") : (lang === "en" ? "Enable sound" : "Nhấn để bật âm thanh chuông")}
           >
             {isSoundEnabled ? (
               <Volume2 className="h-4 w-4 text-red-500" />
@@ -213,7 +215,7 @@ function QrStationContent() {
               <VolumeX className="h-4 w-4 text-gray-400" />
             )}
             <span className="font-semibold text-gray-700 hidden sm:inline">
-              {isSoundEnabled ? "Âm thanh: BẬT" : "Âm thanh: TẮT"}
+              {isSoundEnabled ? (lang === "en" ? "Sound: ON" : "Âm thanh: BẬT") : (lang === "en" ? "Sound: OFF" : "Âm thanh: TẮT")}
             </span>
           </button>
 
@@ -238,7 +240,7 @@ function QrStationContent() {
               <div className="flex items-center gap-2">
                 <Smartphone className="h-5 w-5 text-red-600" />
                 <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                  Quét bằng điện thoại
+                  {lang === "en" ? "Scan with your phone" : "Quét bằng điện thoại"}
                 </h2>
               </div>
 
@@ -247,10 +249,10 @@ function QrStationContent() {
                 onClick={fetchNewQrToken}
                 disabled={isRefreshing}
                 className="text-xs text-gray-500 hover:text-gray-900 flex items-center gap-1 transition"
-                title="Tạo mới mã ngay lập tức"
+                title={lang === "en" ? "Generate a new code now" : "Tạo mới mã ngay lập tức"}
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? "animate-spin text-red-600" : ""}`} />
-                Đổi mã
+                {lang === "en" ? "Refresh" : "Đổi mã"}
               </button>
             </div>
 
@@ -280,7 +282,7 @@ function QrStationContent() {
               ) : (
                 <div className="w-[280px] h-[280px] flex flex-col items-center justify-center text-gray-400 space-y-2">
                   <RefreshCw className="h-8 w-8 animate-spin text-red-600" />
-                  <span className="text-xs font-medium">Đang khởi tạo mã QR...</span>
+                  <span className="text-xs font-medium">{t.qrStation.loading}</span>
                 </div>
               )}
             </div>
@@ -290,7 +292,7 @@ function QrStationContent() {
               <div className="flex items-center justify-between text-xs font-semibold">
                 <span className="text-slate-600 flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                  Mã đổi sau:
+                  {lang === "en" ? "Code refreshes in:" : "Mã đổi sau:"}
                 </span>
                 <span className="font-mono text-sm font-bold text-red-600 bg-red-50 px-2.5 py-0.5 rounded-full border border-red-200">
                   {secondsLeft}s
@@ -310,10 +312,10 @@ function QrStationContent() {
             <div className="w-full bg-zinc-900/90 text-amber-200 p-3 rounded-xl border border-zinc-700/60 shadow-xs text-center text-xs space-y-1">
               <div className="font-bold text-white flex items-center justify-center gap-1.5">
                 <Sparkles className="h-4 w-4 text-amber-300" />
-                Mở camera điện thoại để quét mã
+                {lang === "en" ? "Open your phone camera and scan the code" : "Mở camera điện thoại để quét mã"}
               </div>
               <p className="text-[11px] text-zinc-300 font-normal">
-                Mã tự động làm mới định kỳ tại phòng máy
+                {lang === "en" ? "The code refreshes automatically at the Lab station." : "Mã tự động làm mới định kỳ tại phòng máy"}
               </p>
             </div>
           </div>
@@ -326,11 +328,11 @@ function QrStationContent() {
               <div className="flex items-center gap-2">
                 <History className="h-5 w-5 text-emerald-600" />
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wide">
-                  Sinh viên vừa điểm danh hôm nay
+                  {lang === "en" ? "Students checked in today" : "Sinh viên vừa điểm danh hôm nay"}
                 </h3>
               </div>
               <span className="text-xs text-gray-500 font-medium">
-                Tự động cập nhật mỗi 3s
+                {lang === "en" ? "Auto-refreshes every 3 sec" : "Tự động cập nhật mỗi 3s"}
               </span>
             </div>
 
@@ -339,11 +341,11 @@ function QrStationContent() {
               <table className="w-full text-left text-xs text-gray-700">
                 <thead className="bg-gray-50/90 text-gray-600 uppercase text-[10px] font-bold tracking-wider sticky top-0 border-b border-gray-200 z-10">
                   <tr>
-                    <th className="py-3 px-4">Sinh viên</th>
-                    <th className="py-3 px-4">Giờ check-in</th>
-                    <th className="py-3 px-4">Giờ check-out</th>
-                    <th className="py-3 px-4">Thời gian</th>
-                    <th className="py-3 px-4 text-right">Trạng thái</th>
+                    <th className="py-3 px-4">{lang === "en" ? "Student" : "Sinh viên"}</th>
+                    <th className="py-3 px-4">{lang === "en" ? "Check-in" : "Giờ check-in"}</th>
+                    <th className="py-3 px-4">{lang === "en" ? "Check-out" : "Giờ check-out"}</th>
+                    <th className="py-3 px-4">{lang === "en" ? "Duration" : "Thời gian"}</th>
+                    <th className="py-3 px-4 text-right">{lang === "en" ? "Status" : "Trạng thái"}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 font-mono">
@@ -356,21 +358,21 @@ function QrStationContent() {
                             <span>{log.studentCode}</span>
                             {log.scanMethod === "DYNAMIC_QR" && (
                               <span className="text-[9px] px-1.5 py-0.2 bg-purple-50 text-purple-700 border border-purple-200 rounded font-sans font-semibold">
-                                Quét QR
+                                {lang === "en" ? "QR scan" : "Quét QR"}
                               </span>
                             )}
                           </div>
                         </td>
                         <td className="py-3.5 px-4 text-emerald-700 font-bold text-xs">
                           {log.checkInTime
-                            ? new Date(log.checkInTime).toLocaleTimeString("vi-VN")
+                            ? new Date(log.checkInTime).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN")
                             : "--:--"}
                         </td>
                         <td className="py-3.5 px-4 text-blue-700 font-bold text-xs">
                           {log.checkOutTime ? (
-                            new Date(log.checkOutTime).toLocaleTimeString("vi-VN")
+                            new Date(log.checkOutTime).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN")
                           ) : (
-                            <span className="text-slate-500 font-normal">Đang trong Lab</span>
+                            <span className="text-slate-500 font-normal">{lang === "en" ? "In the Lab" : "Đang trong Lab"}</span>
                           )}
                         </td>
                         <td className="py-3.5 px-4 text-slate-900 font-bold text-xs">
@@ -379,12 +381,12 @@ function QrStationContent() {
                         <td className="py-3.5 px-4 text-right font-sans">
                           {log.checkOutTime ? (
                             <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 inline-flex items-center gap-1.5 shadow-2xs">
-                              Đã Check-out
+                              {lang === "en" ? "Checked out" : "Đã Check-out"}
                             </span>
                           ) : (
                             <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5 shadow-2xs">
                               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                              Đang có mặt
+                              {lang === "en" ? "Present" : "Đang có mặt"}
                             </span>
                           )}
                         </td>
@@ -393,7 +395,7 @@ function QrStationContent() {
                   ) : (
                     <tr>
                       <td colSpan={5} className="py-12 text-center text-gray-400 font-sans">
-                        Chưa có lượt điểm danh nào trong hôm nay
+                        {lang === "en" ? "No attendance records today" : "Chưa có lượt điểm danh nào trong hôm nay"}
                       </td>
                     </tr>
                   )}
@@ -405,10 +407,10 @@ function QrStationContent() {
             <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Dữ liệu điểm danh được cập nhật tự động vào hệ thống.
+                {lang === "en" ? "Attendance records are updated automatically." : "Dữ liệu điểm danh được cập nhật tự động vào hệ thống."}
               </span>
               <span className="font-medium text-slate-700">
-                Tổng lượt hôm nay: {recentLogs.length}
+                {lang === "en" ? "Total visits today:" : "Tổng lượt hôm nay:"} {recentLogs.length}
               </span>
             </div>
           </div>
@@ -422,7 +424,7 @@ function QrStationContent() {
             <div className="flex items-center justify-between pb-2 border-b border-gray-100">
               <div className="flex items-center gap-2 text-slate-900 font-extrabold text-sm">
                 <Lock className="h-4 w-4 text-red-600" />
-                Xác Thực Thoát Kiosk
+                {lang === "en" ? "Confirm kiosk exit" : "Xác Thực Thoát Kiosk"}
               </div>
               <button
                 onClick={() => setShowPinModal(false)}
@@ -433,7 +435,7 @@ function QrStationContent() {
             </div>
 
             <p className="text-xs text-gray-600 leading-relaxed">
-              Màn hình trạm đang ở chế độ Kiosk bảo vệ. Vui lòng nhập mã PIN quản trị viên để thoát ra màn hình chính.
+              {lang === "en" ? "The station is in protected kiosk mode. Enter the administrator PIN to return to the home screen." : "Màn hình trạm đang ở chế độ Kiosk bảo vệ. Vui lòng nhập mã PIN quản trị viên để thoát ra màn hình chính."}
             </p>
 
             <form onSubmit={handleVerifyPin} className="space-y-3">
@@ -445,7 +447,7 @@ function QrStationContent() {
 
               <div>
                 <label className="text-[11px] font-bold text-gray-700 block mb-1 uppercase tracking-wide">
-                  Mã PIN Bảo Vệ (Mặc định: 1234)
+                  {lang === "en" ? "Kiosk PIN (default: 1234)" : "Mã PIN Bảo Vệ (Mặc định: 1234)"}
                 </label>
                 <input
                   type="password"
@@ -453,7 +455,7 @@ function QrStationContent() {
                   maxLength={6}
                   value={pinCode}
                   onChange={(e) => setPinCode(e.target.value)}
-                  placeholder="Nhập mã PIN..."
+                  placeholder={t.qrStation.pinPlaceholder}
                   className="w-full text-center tracking-widest text-lg font-mono font-bold bg-gray-50 border border-gray-300 rounded-xl px-4 py-2.5 focus:border-red-500 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -464,13 +466,13 @@ function QrStationContent() {
                   onClick={() => setShowPinModal(false)}
                   className="flex-1 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-700 hover:bg-gray-50 transition"
                 >
-                  Hủy
+                  {lang === "en" ? "Cancel" : "Hủy"}
                 </button>
                 <button
                   type="submit"
                   className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition shadow-sm"
                 >
-                  Xác Nhận Thoát
+                  {lang === "en" ? "Confirm exit" : "Xác Nhận Thoát"}
                 </button>
               </div>
             </form>

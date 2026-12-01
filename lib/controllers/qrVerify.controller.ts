@@ -45,13 +45,15 @@ async function closeAsMissingCheckout(logId: string) {
 }
 
 export async function handleQrVerify(req: NextRequest) {
+  const isEnglish = req.headers.get("accept-language")?.toLowerCase().startsWith("en") ?? false;
+  const localTime = (date: Date) => date.toLocaleTimeString(isEnglish ? "en-US" : "vi-VN");
   try {
     const body = await req.json();
     const { token, studentCode, clientNote, latitude, longitude, deviceId } = body;
 
     if (!token || !studentCode) {
       return NextResponse.json(
-        { success: false, message: "Thiếu mã xác thực QR hoặc Mã số sinh viên!" },
+        { success: false, message: isEnglish ? "QR token and student ID are required." : "Thiếu mã xác thực QR hoặc Mã số sinh viên!" },
         { status: 400 }
       );
     }
@@ -63,7 +65,7 @@ export async function handleQrVerify(req: NextRequest) {
         {
           success: false,
           code: "QR_EXPIRED_OR_INVALID",
-          message: verification.error || "Mã QR không hợp lệ hoặc đã hết hạn!",
+          message: isEnglish ? "The QR code is invalid or has expired." : verification.error || "Mã QR không hợp lệ hoặc đã hết hạn!",
         },
         { status: 403 }
       );
@@ -83,7 +85,7 @@ export async function handleQrVerify(req: NextRequest) {
         {
           success: false,
           code: "STUDENT_NOT_FOUND",
-          message: `Không tìm thấy sinh viên với MSSV "${cleanStudentCode}" trong hệ thống! Vui lòng kiểm tra lại.`,
+          message: isEnglish ? `Student ID "${cleanStudentCode}" was not found. Please check it and try again.` : `Không tìm thấy sinh viên với MSSV "${cleanStudentCode}" trong hệ thống! Vui lòng kiểm tra lại.`,
         },
         { status: 404 }
       );
@@ -108,7 +110,9 @@ export async function handleQrVerify(req: NextRequest) {
           {
             success: false,
             code: "DEVICE_ALREADY_USED_FOR_ANOTHER_STUDENT",
-            message: `Thiết bị này đã được sử dụng để điểm danh cho sinh viên khác (${deviceUsedLog.student.fullName} - MSSV: ${deviceUsedLog.student.studentCode}) trong hôm nay. Mỗi điện thoại chỉ được dùng cho 1 sinh viên, không thể điểm danh hộ!`,
+            message: isEnglish
+              ? `This device was already used by another student (${deviceUsedLog.student.fullName}, ID: ${deviceUsedLog.student.studentCode}) today. Each phone can be used for one student only.`
+              : `Thiết bị này đã được sử dụng để điểm danh cho sinh viên khác (${deviceUsedLog.student.fullName} - MSSV: ${deviceUsedLog.student.studentCode}) trong hôm nay. Mỗi điện thoại chỉ được dùng cho 1 sinh viên, không thể điểm danh hộ!`,
           },
           { status: 403 }
         );
@@ -128,7 +132,7 @@ export async function handleQrVerify(req: NextRequest) {
 
     if (!targetLab) {
       return NextResponse.json(
-        { success: false, message: "Không tìm thấy phòng Lab hợp lệ trên hệ thống!" },
+        { success: false, message: isEnglish ? "No valid Lab room was found." : "Không tìm thấy phòng Lab hợp lệ trên hệ thống!" },
         { status: 404 }
       );
     }
@@ -188,7 +192,9 @@ export async function handleQrVerify(req: NextRequest) {
               fullName: student.fullName,
               studentCode: student.studentCode,
             },
-            message: `Bạn vừa Check-in lúc ${checkInDate.toLocaleTimeString("vi-VN")}! Vui lòng đợi ${formatCooldownWait(remainingSec)} trước khi Check-out.`,
+            message: isEnglish
+              ? `You checked in at ${localTime(checkInDate)}. Wait ${remainingSec} seconds before checking out.`
+              : `Bạn vừa Check-in lúc ${localTime(checkInDate)}! Vui lòng đợi ${formatCooldownWait(remainingSec)} trước khi Check-out.`,
           });
         }
       }
@@ -210,11 +216,11 @@ export async function handleQrVerify(req: NextRequest) {
         const minutes = Math.floor((totalSeconds % 3600) / 60);
         const seconds = totalSeconds % 60;
 
-        let durationText = `${seconds} giây`;
+        let durationText = isEnglish ? `${seconds} sec` : `${seconds} giây`;
         if (hours > 0) {
-          durationText = `${hours} giờ ${minutes} phút ${seconds} giây`;
+          durationText = isEnglish ? `${hours} hr ${minutes} min ${seconds} sec` : `${hours} giờ ${minutes} phút ${seconds} giây`;
         } else if (minutes > 0) {
-          durationText = `${minutes} phút ${seconds} giây`;
+          durationText = isEnglish ? `${minutes} min ${seconds} sec` : `${minutes} phút ${seconds} giây`;
         }
 
         const totalHours = Math.round((diffMs / 3600000) * 100) / 100;
@@ -241,7 +247,9 @@ export async function handleQrVerify(req: NextRequest) {
           success: true,
           action: "CHECK_OUT",
           status: checkoutStatus,
-          message: `Check-out thành công lúc ${now.toLocaleTimeString("vi-VN")}! Tổng thời gian có mặt: ${durationText}.`,
+          message: isEnglish
+            ? `Check-out successful at ${localTime(now)}. Total time: ${durationText}.`
+            : `Check-out thành công lúc ${localTime(now)}! Tổng thời gian có mặt: ${durationText}.`,
           data: {
             logId: updatedLog.id,
             studentName: student.fullName,
@@ -283,7 +291,9 @@ export async function handleQrVerify(req: NextRequest) {
             fullName: student.fullName,
             studentCode: student.studentCode,
           },
-          message: `Bạn vừa Check-out lúc ${lastCheckOut.toLocaleTimeString("vi-VN")}! Vui lòng đợi ${formatCooldownWait(remainingSec)} trước khi Check-in lại.`,
+          message: isEnglish
+            ? `You checked out at ${localTime(lastCheckOut)}. Wait ${remainingSec} seconds before checking in again.`
+            : `Bạn vừa Check-out lúc ${localTime(lastCheckOut)}! Vui lòng đợi ${formatCooldownWait(remainingSec)} trước khi Check-in lại.`,
         });
       }
     }
@@ -317,9 +327,13 @@ export async function handleQrVerify(req: NextRequest) {
       success: true,
       action: "CHECK_IN",
       status: AttendanceStatus.ON_TIME,
-      message: previousSessionClosed
-        ? `Check-in thành công lúc ${now.toLocaleTimeString("vi-VN")}! Lượt vào lúc ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} chưa check-out nên đã được đánh dấu 'Quên check-out'. Check-in mới lúc ${formatLabTime(now)}.`
-        : `Check-in thành công lúc ${now.toLocaleTimeString("vi-VN")}! Chúc bạn ca trực hiệu quả.`,
+      message: isEnglish
+        ? previousSessionClosed
+          ? `Check-in successful at ${localTime(now)}. Your previous check-in at ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} had no check-out and was marked as missed. New check-in: ${formatLabTime(now)}.`
+          : `Check-in successful at ${localTime(now)}. Have a productive shift!`
+        : previousSessionClosed
+          ? `Check-in thành công lúc ${localTime(now)}! Lượt vào lúc ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} chưa check-out nên đã được đánh dấu 'Quên check-out'. Check-in mới lúc ${formatLabTime(now)}.`
+          : `Check-in thành công lúc ${localTime(now)}! Chúc bạn ca trực hiệu quả.`,
       data: {
         logId: newLog.id,
         studentName: student.fullName,
@@ -327,7 +341,7 @@ export async function handleQrVerify(req: NextRequest) {
         labName: targetLab.labName,
         checkInTime: now.toISOString(),
         checkOutTime: null,
-        durationText: "Vừa mới vào phòng Lab",
+        durationText: isEnglish ? "Just checked in" : "Vừa mới vào phòng Lab",
         scanMethod: "DYNAMIC_QR",
         ...(previousSessionClosed ? { previousSessionClosed } : {}),
       },
@@ -335,7 +349,7 @@ export async function handleQrVerify(req: NextRequest) {
   } catch (error: any) {
     console.error("Lỗi xác thực QR verify:", error);
     return NextResponse.json(
-      { success: false, message: "Lỗi máy chủ khi xử lý điểm danh: " + error.message },
+      { success: false, message: isEnglish ? "A server error occurred while processing attendance." : "Lỗi máy chủ khi xử lý điểm danh: " + error.message },
       { status: 500 }
     );
   }

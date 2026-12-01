@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (newPassword.length < 8) {
+    if (newPassword.length < 6) {
       return NextResponse.json(
         { success: false, message: messages.tooShort },
         { status: 400 }

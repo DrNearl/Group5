@@ -135,16 +135,18 @@ function ScanStationContent() {
     if (!checkOut) {
       const elapsedSec = Math.max(1, Math.floor((Date.now() - new Date(checkIn).getTime()) / 1000));
       const m = Math.floor(elapsedSec / 60);
-      return m > 0 ? `Đang có mặt (${m} phút)` : "Đang có mặt (< 1 phút)";
+      return m > 0
+        ? `${t.scanStation.present} (${m} ${t.scanStation.units.minute})`
+        : `${t.scanStation.present} (< 1 ${t.scanStation.units.minute})`;
     }
     const ms = new Date(checkOut).getTime() - new Date(checkIn).getTime();
     const totalSec = Math.max(1, Math.floor(ms / 1000));
     const h = Math.floor(totalSec / 3600);
     const m = Math.floor((totalSec % 3600) / 60);
     const s = totalSec % 60;
-    if (h > 0) return `${h} giờ ${m} phút ${s} giây`;
-    if (m > 0) return `${m} phút ${s} giây`;
-    return `${s} giây`;
+    if (h > 0) return `${h} ${t.scanStation.units.hour} ${m} ${t.scanStation.units.minute} ${s} ${t.scanStation.units.second}`;
+    if (m > 0) return `${m} ${t.scanStation.units.minute} ${s} ${t.scanStation.units.second}`;
+    return `${s} ${t.scanStation.units.second}`;
   };
 
   // 1. Đồng hồ thời gian thực
@@ -152,7 +154,7 @@ function ScanStationContent() {
     const updateTime = () => {
       const now = new Date();
       setCurrentTime(
-        now.toLocaleTimeString("vi-VN", {
+        now.toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN", {
           hour: "2-digit",
           minute: "2-digit",
           second: "2-digit",
@@ -211,7 +213,7 @@ function ScanStationContent() {
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 13px sans-serif";
     ctx.fillText(
-      `VLU LAB SECURE SNAPSHOT • ${new Date().toLocaleString("vi-VN")}`,
+      `VLU LAB SECURE SNAPSHOT • ${new Date().toLocaleString(lang === "en" ? "en-US" : "vi-VN")}`,
       12,
       canvas.height - 10
     );
@@ -244,7 +246,10 @@ function ScanStationContent() {
     try {
       const res = await fetch(getAssetPath("/api/attendance/scan"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Accept-Language": lang,
+        },
         body: JSON.stringify({
           barcode: cleanBarcode,
           scanMethod,
@@ -256,7 +261,7 @@ function ScanStationContent() {
       try {
         data = await res.json();
       } catch {
-        throw new Error(`Máy chủ phản hồi mã ${res.status} (${res.statusText || "Lỗi định dạng phản hồi"})`);
+        throw new Error(t.scanStation.invalidResponse);
       }
 
       if (!data.success) {
@@ -277,10 +282,11 @@ function ScanStationContent() {
       }
       setErrorMessage(null);
 
-      const actionTitle = data.action === "CHECK_IN" ? "ĐIỂM DANH VÀO THÀNH CÔNG" : "ĐIỂM DANH RA THÀNH CÔNG";
+      const actionTitle = data.action === "CHECK_IN" ? t.scanStation.checkInSuccessTitle : t.scanStation.checkOutSuccessTitle;
+      const studentName = data.data.studentName || t.scanStation.unnamedStudent;
       const actionSubtitle = data.action === "CHECK_IN"
-        ? `Sinh viên: ${data.data.studentName} (${data.data.studentCode}) • Giờ vào: ${new Date(data.data.checkInTime).toLocaleTimeString("vi-VN")}`
-        : `Sinh viên: ${data.data.studentName} (${data.data.studentCode}) • Thời gian có mặt: ${data.data.durationText}`;
+        ? `${t.scanStation.student} ${studentName} (${data.data.studentCode}) • ${t.scanStation.checkInTime} ${new Date(data.data.checkInTime).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN")}`
+        : `${t.scanStation.student} ${studentName} (${data.data.studentCode}) • ${t.scanStation.duration} ${formatFriendlyDuration(data.data.checkInTime, data.data.checkOutTime)}`;
 
       setSuccessBanner({
         action: data.action,
@@ -306,7 +312,9 @@ function ScanStationContent() {
       fetchStationData();
     } catch (err: any) {
       if (isSoundEnabled) soundFX.playWarning();
-      setErrorMessage("Không thể kết nối với máy chủ: " + err.message);
+      setErrorMessage(err instanceof Error && err.message === t.scanStation.invalidResponse
+        ? t.scanStation.invalidResponse
+        : t.scanStation.connectionError);
       setSuccessBanner(null);
     } finally {
       setIsProcessing(false);
@@ -683,17 +691,17 @@ function ScanStationContent() {
                   ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                   : "bg-rose-50 text-rose-700 border border-rose-200"
               }`}>
-                {lastResult.action === "CHECK_IN" ? "ĐIỂM DANH VÀO" : "ĐIỂM DANH RA"}
+                {lastResult.action === "CHECK_IN" ? t.scanStation.checkIn : t.scanStation.checkOut}
               </span>
-              <h2 className="text-xl font-extrabold text-gray-900 mt-2.5">{lastResult.studentName}</h2>
-              <div className="text-xs font-mono text-gray-400 mt-0.5">MSSV: {lastResult.studentCode}</div>
+              <h2 className="text-xl font-extrabold text-gray-900 mt-2.5">{lastResult.studentName || t.scanStation.unnamedStudent}</h2>
+              <div className="text-xs font-mono text-gray-400 mt-0.5">{t.scanStation.studentId} {lastResult.studentCode}</div>
             </div>
 
             <div className="bg-gray-50 rounded-xl p-3.5 text-xs text-gray-700 font-medium">
               {lastResult.action === "CHECK_IN" ? (
-                <div>Giờ vào: <strong className="text-emerald-700 font-bold">{new Date(lastResult.checkInTime).toLocaleTimeString("vi-VN")}</strong></div>
+                <div>{t.scanStation.checkInTime} <strong className="text-emerald-700 font-bold">{new Date(lastResult.checkInTime).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN")}</strong></div>
               ) : (
-                <div>Thời gian có mặt: <strong className="text-rose-600 font-bold">{lastResult.durationText || "--"}</strong></div>
+                <div>{t.scanStation.duration} <strong className="text-rose-600 font-bold">{formatFriendlyDuration(lastResult.checkInTime, lastResult.checkOutTime)}</strong></div>
               )}
             </div>
           </div>
