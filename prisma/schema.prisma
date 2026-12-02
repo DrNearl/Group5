@@ -80,7 +80,7 @@ model Shift {
 model DutySchedule {
   id             String   @id @default(uuid())
   studentId      String
-  labId          String?
+  labId          String
   shiftId        String
   dutyDate       DateTime // Ngày trực
   scheduleStatus String   @default("PENDING") // PENDING, APPROVED, REJECTED, COMPLETED, ABSENT
@@ -89,7 +89,7 @@ model DutySchedule {
   updatedAt      DateTime @updatedAt
 
   student       Student             @relation(fields: [studentId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  labRoom       LabRoom?            @relation(fields: [labId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  labRoom       LabRoom             @relation(fields: [labId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   shift         Shift               @relation(fields: [shiftId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   attendanceLog AttendanceLog?
   incidents     EquipmentIncident[]

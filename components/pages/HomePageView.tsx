@@ -33,7 +33,7 @@ type DutySchedule = {
   dutyDate: string;
   scheduleStatus: string;
   shift: { shiftName: string; startTime: string; endTime: string };
-  labRoom: { labCode: string } | null;
+  labRoom: { labCode: string };
   attendanceLog?: { checkInTime: string | null; checkOutTime: string | null } | null;
 };
 
@@ -54,7 +54,7 @@ type StaffSchedule = {
   dutyDate: string;
   scheduleStatus: string;
   shift: { startTime: string; endTime: string };
-  labRoom: { labCode: string } | null;
+  labRoom: { labCode: string };
 };
 
 type StaffIncident = {
@@ -233,7 +233,7 @@ function StudentOverview({ userName, userId, studentCode }: { userName: string; 
                   <p className="mt-3 text-lg font-bold tabular-nums text-gray-900">
                     {nextShift.shift.startTime} - {nextShift.shift.endTime}
                   </p>
-                  <p className="mt-1 text-sm text-gray-700">{nextShift.labRoom?.labCode || "GPS"}</p>
+                  <p className="mt-1 text-sm text-gray-700">{nextShift.labRoom.labCode}</p>
                   <p className="mt-1 text-xs text-gray-600">{formatDate(nextShift.dutyDate, lang)}</p>
                 </>
               ) : (
@@ -485,7 +485,7 @@ function StaffOverview({ userName, isLecturer }: { userName: string; isLecturer:
               ) : currentShift ? (
                 <>
                   <p className="mt-3 text-lg font-bold tabular-nums text-gray-900">{currentShift.shift.startTime} - {currentShift.shift.endTime}</p>
-                  <p className="mt-1 text-sm text-gray-700">{currentShift.labRoom?.labCode || "GPS"}</p>
+                  <p className="mt-1 text-sm text-gray-700">{currentShift.labRoom.labCode}</p>
                 </>
               ) : (
                 <p className="mt-3 text-sm font-medium text-gray-700">{t.home.noCurrentShift}</p>

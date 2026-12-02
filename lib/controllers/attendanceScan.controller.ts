@@ -3,7 +3,6 @@ import prisma from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { parseVluStudentInfo } from "@/lib/vlu-student-helper";
 import { verifyPersonalQrToken } from "@/lib/qr-security";
-import { verifyVluLocation } from "@/lib/geo-security";
 import {
   classifyOpenSession,
   formatCooldownWait,
@@ -14,7 +13,6 @@ import {
   MIN_SECONDS_BEFORE_RECHECKIN,
 } from "@/lib/attendance-rules";
 import { closeAsMissingCheckout } from "@/lib/attendance-maintenance";
-import { requireAdminAuth } from "@/lib/auth-server";
 const AttendanceStatus = {
   ON_TIME: "ON_TIME",
   LATE: "LATE",
@@ -77,29 +75,13 @@ export async function handleAttendanceScan(req: NextRequest) {
       barcode,
       scanMethod = "USB_SCANNER",
       snapshotBase64 = null,
-      latitude,
-      longitude,
-      accuracy,
+      labId = null,
     } = body;
 
     if (!barcode || typeof barcode !== "string") {
       return NextResponse.json(
         { success: false, message: isEnglish ? "The barcode is missing or invalid." : "Dữ liệu barcode không hợp lệ hoặc bị trống." },
         { status: 400 }
-      );
-    }
-
-    const locationCheck = verifyVluLocation(latitude, longitude, accuracy, isEnglish ? "en" : "vi");
-    if (!locationCheck.isValid) {
-      return NextResponse.json(
-        {
-          success: false,
-          code: locationCheck.code,
-          message: locationCheck.error,
-          distanceMeters: locationCheck.distanceMeters >= 0 ? locationCheck.distanceMeters : undefined,
-          accuracyMeters: locationCheck.accuracyMeters ?? undefined,
-        },
-        { status: 403 }
       );
     }
 
@@ -185,6 +167,29 @@ export async function handleAttendanceScan(req: NextRequest) {
           },
         });
       }
+    }
+
+    // Lấy thông tin phòng Lab thực tế
+    let targetLab = labId ? await prisma.labRoom.findUnique({ where: { id: labId } }) : null;
+    if (!targetLab) {
+      targetLab = await prisma.labRoom.findFirst({
+        where: { labCode: "LAB-CS3-G801" },
+      });
+      if (!targetLab) {
+        targetLab = await prisma.labRoom.findFirst();
+      }
+    }
+
+    if (!targetLab) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: isEnglish
+            ? "No valid Lab room was found in the system."
+            : "Không tìm thấy phòng Lab hợp lệ trong hệ thống.",
+        },
+        { status: 404 }
+      );
     }
 
     // Khung giờ mặc định
@@ -298,8 +303,8 @@ export async function handleAttendanceScan(req: NextRequest) {
             logId: updatedLog.id,
             studentName: student.fullName || (isEnglish ? "Unnamed student" : "Chưa có tên"),
             studentCode: student.studentCode,
-            labName: openLog.dutySchedule.labRoom?.labName || (isEnglish ? "GPS verified" : "Đã xác nhận GPS"),
-            shiftName: isEnglish ? "Check-out" : "Check-out GPS",
+            labName: openLog.dutySchedule.labRoom.labName,
+            shiftName: "Check-out phòng Lab",
             checkInTime: checkInDate.toISOString(),
             checkOutTime: now.toISOString(),
             totalHours: totalHours,
@@ -340,11 +345,11 @@ export async function handleAttendanceScan(req: NextRequest) {
     const newSchedule = await prisma.dutySchedule.create({
       data: {
         studentId: student.id,
-        labId: null,
+        labId: targetLab.id,
         shiftId: defaultShift.id,
         dutyDate: today,
         scheduleStatus: ScheduleStatus.APPROVED,
-        note: isPersonalQr ? "Điểm danh bằng Thẻ QR cá nhân (GPS)" : "Điểm danh bằng GPS",
+        note: isPersonalQr ? "Điểm danh bằng Thẻ QR cá nhân" : "Điểm danh vào phòng Lab",
       },
     });
 
@@ -367,17 +372,17 @@ export async function handleAttendanceScan(req: NextRequest) {
       status: AttendanceStatus.ON_TIME,
       message: previousSessionClosed
         ? isEnglish
-          ? `GPS check-in recorded at ${now.toLocaleTimeString("en-US")}. The previous visit started at ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} and was marked as a missed check-out. This check-in started at ${formatLabTime(now)}.`
-          : `Check-in GPS thành công lúc ${now.toLocaleTimeString("vi-VN")}! Lượt trước chưa check-out nên đã được đánh dấu "Quên check-out". Check-in mới lúc ${formatLabTime(now)}.`
+          ? `Checked in to the Lab at ${now.toLocaleTimeString("en-US")}. The previous visit started at ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} and was marked as a missed check-out. This check-in started at ${formatLabTime(now)}.`
+          : `Check-in thành công vào phòng Lab lúc ${now.toLocaleTimeString("vi-VN")}! Lượt vào lúc ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} chưa check-out nên đã được đánh dấu "Quên check-out". Check-in mới lúc ${formatLabTime(now)}.`
         : isEnglish
-          ? `GPS check-in recorded at ${now.toLocaleTimeString("en-US")}.`
-          : `Check-in GPS thành công lúc ${now.toLocaleTimeString("vi-VN")}!`,
+          ? `Check-in recorded at ${now.toLocaleTimeString("en-US")}.`
+          : `Check-in thành công vào phòng Lab lúc ${now.toLocaleTimeString("vi-VN")}!`,
       data: {
         logId: newLog.id,
         studentName: student.fullName,
         studentCode: student.studentCode,
-        labName: isEnglish ? "GPS verified" : "Đã xác nhận GPS",
-        shiftName: isEnglish ? "GPS check-in" : "Check-in GPS",
+        labName: targetLab.labName,
+        shiftName: "Check-in phòng Lab",
         checkInTime: now.toISOString(),
         checkOutTime: null,
         totalHours: 0,
@@ -399,7 +404,6 @@ export async function handleAttendanceScan(req: NextRequest) {
 // GET: Lấy danh sách nhật ký quét gần đây trong ngày và danh sách phòng Lab
 export async function GET(req: NextRequest) {
   try {
-    const isEnglish = (req.headers.get("accept-language") || "").toLowerCase().startsWith("en");
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -471,8 +475,8 @@ export async function GET(req: NextRequest) {
         id: log.id,
         studentName: log.dutySchedule.student.fullName,
         studentCode: log.dutySchedule.student.studentCode,
-        labCode: log.dutySchedule.labRoom?.labCode || "GPS",
-        labName: log.dutySchedule.labRoom?.labName || (isEnglish ? "GPS verified" : "Đã xác nhận GPS"),
+        labCode: log.dutySchedule.labRoom.labCode,
+        labName: log.dutySchedule.labRoom.labName,
         shiftName: log.dutySchedule.shift.shiftName,
         checkInTime: log.checkInTime,
         checkOutTime: log.checkOutTime,
@@ -492,7 +496,7 @@ export async function GET(req: NextRequest) {
         studentId: log.dutySchedule.student.id,
         studentName: log.dutySchedule.student.fullName,
         studentCode: log.dutySchedule.student.studentCode,
-        labCode: log.dutySchedule.labRoom?.labCode || "GPS",
+        labCode: log.dutySchedule.labRoom.labCode,
         checkInTime: log.checkInTime,
         attendanceStatus: log.attendanceStatus,
       })),
@@ -510,23 +514,10 @@ export async function GET(req: NextRequest) {
 
 // Giảng viên / Quản lý Check-out thủ công nếu sinh viên quên quẹt thẻ lúc ra về
 export async function handleManualCheckout(req: NextRequest) {
-  const auth = await requireAdminAuth(req);
-  if (!("user" in auth)) {
-    return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-  }
-
   try {
-    const body = await req.json();
-    const { logId } = body;
-    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    const { logId } = await req.json();
     if (!logId) {
       return NextResponse.json({ success: false, message: "Thiếu logId!" }, { status: 400 });
-    }
-    if (reason.length < 5 || reason.length > 300) {
-      return NextResponse.json(
-        { success: false, message: "Lý do ghi nhận phải có từ 5 đến 300 ký tự." },
-        { status: 400 }
-      );
     }
 
     const log = await prisma.attendanceLog.findUnique({
@@ -581,10 +572,10 @@ export async function handleManualCheckout(req: NextRequest) {
     });
 
     await recordAuditLog({
-      actor: auth.user,
+      req,
       action: "FORCE_CHECKOUT",
       target: `${log.dutySchedule.student.fullName || "Chưa có tên"} (${log.dutySchedule.student.studentCode})`,
-      detail: `Admin force-checkout lúc ${now.toLocaleString("vi-VN")}. Lý do: ${reason}`,
+      detail: `Force-checkout lúc ${now.toLocaleString("vi-VN")}`,
     });
 
     return NextResponse.json({

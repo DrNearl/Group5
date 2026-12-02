@@ -50,7 +50,11 @@ export default function StudentBulkImportModal({
 }: StudentBulkImportModalProps) {
   const { lang, t } = useLanguage();
   const copy = t.bulkImport;
-  const staffHeaders: Record<string, string> = {};
+  const staffHeaders: Record<string, string> = {
+    ...(userId ? { "x-vlu-user-id": userId } : {}),
+    ...(userEmail ? { "x-vlu-user-email": userEmail } : {}),
+    ...(username ? { "x-vlu-username": username } : {}),
+  };
   const [step, setStep] = useState<"UPLOAD" | "PREVIEW" | "DONE">("UPLOAD");
   const [parsing, setParsing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

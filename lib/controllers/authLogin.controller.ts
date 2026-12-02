@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { createStaffSessionToken, STAFF_SESSION_COOKIE, staffSessionCookieOptions } from "@/lib/auth-session";
 
 const LEGACY_SEED_HASH = "$2a$12$K8y4P9Q8y9qGg4.x0G2m4.bL2yB8x6fQ7cT2s7G5k3sP1u6t2A8Qy";
 
@@ -95,11 +94,12 @@ export async function handleAuthLogin(req: NextRequest) {
     });
 
     // Thiết lập cookie xác thực
-    response.cookies.set(
-      STAFF_SESSION_COOKIE,
-      createStaffSessionToken(user.id),
-      staffSessionCookieOptions()
-    );
+    response.cookies.set("vlu_user_session", JSON.stringify(userData), {
+      httpOnly: false,
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 60 * 60 * 24 * 7, // 7 ngày
+      path: "/",
+    });
 
     return response;
   } catch (error: any) {

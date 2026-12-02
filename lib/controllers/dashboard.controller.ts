@@ -7,7 +7,6 @@ import {
   SHORT_VISIT_MINUTES,
 } from "@/lib/attendance-rules";
 import { closeStaleOpenSessions } from "@/lib/attendance-maintenance";
-import { requireAdminAuth } from "@/lib/auth-server";
 
 function isValidSession(log: {
   checkInTime: Date | null;
@@ -227,7 +226,7 @@ export async function handleDashboardGet(req: NextRequest) {
           id: l.id,
           studentName: l.dutySchedule.student.fullName,
           studentCode: l.dutySchedule.student.studentCode,
-          labName: l.dutySchedule.labRoom?.labName || "Đã xác nhận GPS",
+          labName: l.dutySchedule.labRoom.labName,
           checkInTime: l.checkInTime,
           snapshot: l.checkInSnapshot,
           scanMethod: l.scanMethod,
@@ -290,7 +289,7 @@ export async function handleDashboardGet(req: NextRequest) {
           email: l.dutySchedule?.student?.email || "",
           dutyDate: l.dutySchedule.dutyDate,
           shiftName: l.dutySchedule.shift.shiftName,
-          labName: l.dutySchedule.labRoom?.labName || "Đã xác nhận GPS",
+          labName: l.dutySchedule.labRoom.labName,
           checkInTime: l.checkInTime,
           checkOutTime: l.checkOutTime,
           attendanceStatus: l.attendanceStatus,
@@ -315,25 +314,13 @@ export async function handleDashboardGet(req: NextRequest) {
 
 // Giảng viên điểm danh bổ sung thủ công khi sinh viên quên thẻ
 export async function handleManualAttendanceCreate(req: NextRequest) {
-  const auth = await requireAdminAuth(req);
-  if (!("user" in auth)) {
-    return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
-  }
-
   try {
     const body = await req.json();
-    const { studentCode, dutyDate, checkInTimeStr, checkOutTimeStr } = body;
-    const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+    const { studentCode, dutyDate, checkInTimeStr, checkOutTimeStr, note } = body;
 
     if (!studentCode || !dutyDate || !checkInTimeStr) {
       return NextResponse.json(
         { success: false, message: "Vui lòng nhập đầy đủ MSSV, ngày và giờ vào!" },
-        { status: 400 }
-      );
-    }
-    if (reason.length < 5 || reason.length > 300) {
-      return NextResponse.json(
-        { success: false, message: "Lý do ghi nhận phải có từ 5 đến 300 ký tự." },
         { status: 400 }
       );
     }
@@ -349,11 +336,12 @@ export async function handleManualAttendanceCreate(req: NextRequest) {
       );
     }
 
+    let defaultLab = await prisma.labRoom.findFirst();
     let defaultShift = await prisma.shift.findFirst();
 
-    if (!defaultShift) {
+    if (!defaultLab || !defaultShift) {
       return NextResponse.json(
-        { success: false, message: "Chưa cấu hình ca trực!" },
+        { success: false, message: "Chưa cấu hình phòng lab hoặc ca trực!" },
         { status: 400 }
       );
     }
@@ -371,11 +359,11 @@ export async function handleManualAttendanceCreate(req: NextRequest) {
     const schedule = await prisma.dutySchedule.create({
       data: {
         studentId: student.id,
-        labId: null,
+        labId: defaultLab.id,
         shiftId: defaultShift.id,
         dutyDate: new Date(dutyDate),
         scheduleStatus: checkOut ? "COMPLETED" : "APPROVED",
-        note: `[Admin ghi nhận thủ công] ${reason}`,
+        note: note ? `[Bổ sung thủ công] ${note}` : "[Bổ sung thủ công]",
       },
     });
 
@@ -392,10 +380,10 @@ export async function handleManualAttendanceCreate(req: NextRequest) {
     });
 
     await recordAuditLog({
-      actor: auth.user,
+      req,
       action: "MANUAL_ATTENDANCE",
       target: `${student.fullName} (${student.studentCode})`,
-      detail: `Ngày ${dutyDate} (${checkInTimeStr}${checkOutTimeStr ? ` - ${checkOutTimeStr}` : ""}). Lý do: ${reason}`,
+      detail: `Ngày ${dutyDate} (${checkInTimeStr}${checkOutTimeStr ? ` - ${checkOutTimeStr}` : ""})${note ? ` • ${note}` : ""}`,
     });
 
     return NextResponse.json({

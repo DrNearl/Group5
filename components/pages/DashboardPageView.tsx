@@ -244,7 +244,7 @@ function DashboardContent() {
   const [manualDate, setManualDate] = useState(new Date().toISOString().slice(0, 10));
   const [manualInTime, setManualInTime] = useState("08:00");
   const [manualOutTime, setManualOutTime] = useState("12:00");
-  const [manualNote, setManualNote] = useState<string>(t.dashboard.forgotCardNote);
+  const [manualNote, setManualNote] = useState(t.dashboard.forgotCardNote);
   const previousDefaultManualNote = useRef(t.dashboard.forgotCardNote);
   const [manualSubmitting, setManualSubmitting] = useState(false);
   const [adjustmentLog, setAdjustmentLog] = useState<any | null>(null);
@@ -284,18 +284,12 @@ function DashboardContent() {
   }, []);
 
   const handleForceCheckout = async (logId: string, studentName: string) => {
-    if (!isAdmin) return;
     if (!confirm(`${t.dashboard.checkoutConfirm} ${studentName}?`)) return;
-    const reason = window.prompt(`${t.dashboard.adjustmentReasonInput} (${t.dashboard.adjustmentReasonExample})`)?.trim();
-    if (!reason || reason.length < 5 || reason.length > 300) {
-      if (reason !== undefined) alert(t.dashboard.adjustmentReasonTooShort);
-      return;
-    }
     try {
       const res = await fetch(getAssetPath("/api/attendance/scan"), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logId, reason }),
+        body: JSON.stringify({ logId }),
       });
       const resData = await res.json();
       if (resData.success) {
@@ -312,13 +306,8 @@ function DashboardContent() {
 
   const handleManualAttendanceSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) return;
     if (!manualStudentCode.trim() || !manualDate || !manualInTime) {
       alert(t.dashboard.requiredManualFields);
-      return;
-    }
-    if (manualNote.trim().length < 5 || manualNote.trim().length > 300) {
-      alert(manualNote.trim().length > 300 ? t.dashboard.adjustmentReasonTooLong : t.dashboard.adjustmentReasonTooShort);
       return;
     }
 
@@ -332,7 +321,7 @@ function DashboardContent() {
           dutyDate: manualDate,
           checkInTimeStr: manualInTime,
           checkOutTimeStr: manualOutTime || null,
-          reason: manualNote.trim(),
+          note: manualNote,
         }),
       });
       const resData = await res.json();
@@ -724,15 +713,13 @@ function DashboardContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {isAdmin && (
-              <button
-                onClick={() => setShowManualModal(true)}
-                className="px-3.5 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition"
-              >
-                <PlusCircle className="h-4 w-4" />
-                <span>{t.dashboard.manualBtn}</span>
-              </button>
-            )}
+            <button
+              onClick={() => setShowManualModal(true)}
+              className="px-3.5 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition"
+            >
+              <PlusCircle className="h-4 w-4" />
+              <span>{t.dashboard.manualBtn}</span>
+            </button>
 
             <button
               onClick={handlePrintReport}
@@ -867,15 +854,13 @@ function DashboardContent() {
                               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                               {t.dashboard.liveStale}
                             </span>
-                            {isAdmin && (
-                              <button
-                                type="button"
-                                onClick={() => handleForceCheckout(sv.id, sv.studentName || sv.studentCode)}
-                                className="rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
-                              >
-                                {t.dashboard.forceCheckout}
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleForceCheckout(sv.id, sv.studentName || sv.studentCode)}
+                              className="rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+                            >
+                              {t.dashboard.forceCheckout}
+                            </button>
                           </div>
                         )}
                       </div>
@@ -1303,7 +1288,7 @@ function DashboardContent() {
       </div>
 
       {/* MODAL 1: ĐIỂM DANH BỔ SUNG THỦ CÔNG (KHI SV QUÊN THẺ) */}
-      {showManualModal && isAdmin && (
+      {showManualModal && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-white border border-gray-200 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
             <button

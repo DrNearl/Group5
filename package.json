@@ -3,15 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "postinstall": "prisma generate",
-    "predev": "prisma generate",
-    "prebuild": "prisma generate",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "prisma:generate": "prisma generate",
-    "prisma:push": "prisma generate && prisma db push",
+    "prisma:push": "prisma db push",
     "prisma:seed": "prisma db seed",
     "setup:fitlab": "cp .env.example .env && npx prisma generate && npx prisma db push && npx prisma db seed"
   },
