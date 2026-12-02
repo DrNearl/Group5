@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyQrSessionToken } from "@/lib/qr-security";
+import { verifyVluLocation } from "@/lib/geo-security";
 import {
   classifyOpenSession,
   formatCooldownWait,
@@ -71,11 +72,28 @@ export async function handleQrVerify(req: NextRequest) {
       );
     }
 
-    // 2. Tra cứu sinh viên theo MSSV trong cơ sở dữ liệu
+    // 2. Xác thực vị trí GPS trong khuôn viên trường Đại học Văn Lang (không lưu tọa độ vào DB)
+    const gpsCheck = verifyVluLocation(latitude, longitude);
+    if (!gpsCheck.isValid) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "GPS_OUT_OF_RANGE",
+          distanceMeters: gpsCheck.distanceMeters,
+          message: isEnglish
+            ? gpsCheck.distanceMeters < 0
+              ? "Please allow GPS location access on your phone to verify you are at Van Lang University."
+              : `You are ${gpsCheck.formattedDistance} away from the campus (exceeds the allowed 300m radius). You must be at Van Lang University to check in.`
+            : gpsCheck.error || "Vị trí GPS không nằm trong phạm vi trường Đại học Văn Lang!",
+        },
+        { status: 403 }
+      );
+    }
+
+    // 3. Tra cứu sinh viên theo MSSV trong cơ sở dữ liệu
     const cleanStudentCode = studentCode.trim();
     const { labCode } = verification.payload;
 
-    // 3. Tra cứu sinh viên theo MSSV trong cơ sở dữ liệu
     const student = await prisma.student.findFirst({
       where: { studentCode: cleanStudentCode },
     });

@@ -19,7 +19,8 @@ export type AuditAction =
   | "USER_APPROVE"
   | "USER_DEACTIVATE"
   | "USER_REGISTER_REQUEST"
-  | "PASSWORD_CHANGE";
+  | "PASSWORD_CHANGE"
+  | "PURGE_SNAPSHOTS";
 
 interface RecordAuditLogParams {
   req?: NextRequest;

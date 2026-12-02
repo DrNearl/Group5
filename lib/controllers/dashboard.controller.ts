@@ -7,6 +7,7 @@ import {
   SHORT_VISIT_MINUTES,
 } from "@/lib/attendance-rules";
 import { closeStaleOpenSessions } from "@/lib/attendance-maintenance";
+import { requireStaffAuth } from "@/lib/auth-server";
 
 function isValidSession(log: {
   checkInTime: Date | null;
@@ -34,6 +35,9 @@ function isValidSession(log: {
 
 export async function handleDashboardGet(req: NextRequest) {
   try {
+    const staffAuth = await requireStaffAuth(req);
+    const canViewSnapshots = staffAuth.authorized;
+
     try {
       const cleanupResult = await closeStaleOpenSessions(new Date());
       if (cleanupResult.closedCount > 0) {
@@ -228,7 +232,7 @@ export async function handleDashboardGet(req: NextRequest) {
           studentCode: l.dutySchedule.student.studentCode,
           labName: l.dutySchedule.labRoom.labName,
           checkInTime: l.checkInTime,
-          snapshot: l.checkInSnapshot,
+          snapshot: canViewSnapshots ? l.checkInSnapshot : null,
           scanMethod: l.scanMethod,
           duration,
           isStale,
@@ -303,7 +307,7 @@ export async function handleDashboardGet(req: NextRequest) {
           ),
           durationText: durationText,
           scanMethod: l.scanMethod,
-          snapshot: l.checkInSnapshot,
+          snapshot: canViewSnapshots ? l.checkInSnapshot : null,
         };
       }),
     });

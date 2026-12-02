@@ -13,6 +13,7 @@ import {
   History,
   LayoutDashboard,
   Menu,
+  MonitorSmartphone,
   QrCode,
   Settings,
   Users,
@@ -31,11 +32,13 @@ type SidebarItem = {
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const { role } = useAuth();
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const qrStationLabel = lang === "en" ? "Dynamic QR Station" : "Trạm chiếu QR động";
 
   const navigationByRole: Record<string, SidebarItem[]> = {
     ADMIN: [
       { href: "/", label: t.nav.scanStation, icon: QrCode },
+      { href: "/qr-station", label: qrStationLabel, icon: MonitorSmartphone },
       { href: "/dashboard", label: t.nav.dashboard, icon: BarChart3 },
       { href: "/students", label: t.nav.students, icon: Users },
       { href: "/users", label: t.nav.users, icon: Shield },
@@ -44,6 +47,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     ],
     LECTURER: [
       { href: "/", label: t.nav.scanStation, icon: QrCode },
+      { href: "/qr-station", label: qrStationLabel, icon: MonitorSmartphone },
       { href: "/dashboard", label: t.nav.dashboard, icon: BarChart3 },
       { href: "/students", label: t.nav.students, icon: Users },
       { href: "/settings", label: t.nav.settings, icon: Settings },
@@ -155,7 +159,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   if (pathname === "/login" || pathname === "/register") return <>{children}</>;
-  if (pathname === "/" || pathname === "/scan-station") return <main id="main-content">{children}</main>;
+  if (
+    pathname === "/" ||
+    pathname === "/scan-station" ||
+    pathname === "/qr-station" ||
+    pathname === "/mobile-checkin"
+  ) {
+    return <main id="main-content">{children}</main>;
+  }
 
   return (
     <>

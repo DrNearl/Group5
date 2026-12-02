@@ -28,6 +28,7 @@ import {
   VolumeX,
   LayoutDashboard,
   Cpu,
+  QrCode,
   Crosshair,
   ScanLine,
 } from "lucide-react";
@@ -177,7 +178,14 @@ function ScanStationContent() {
   // 2. Tải danh sách Logs gần đây (tự động đồng bộ mỗi 5s)
   const fetchStationData = useCallback(async () => {
     try {
-      const res = await fetch(getAssetPath("/api/attendance/scan"));
+      const res = await fetch(getAssetPath("/api/attendance/scan"), {
+        credentials: "include",
+        headers: {
+          ...(user?.id ? { "x-vlu-user-id": user.id } : {}),
+          ...(user?.email ? { "x-vlu-user-email": user.email } : {}),
+          ...(user?.username ? { "x-vlu-username": user.username } : {}),
+        },
+      });
       const data = await res.json();
       if (data.success) {
         setRecentLogs(data.logs || []);
@@ -185,7 +193,7 @@ function ScanStationContent() {
     } catch (err) {
       console.error("Lỗi nạp dữ liệu:", err);
     }
-  }, []);
+  }, [user?.id, user?.username, user?.email]);
 
   useEffect(() => {
     fetchStationData();
@@ -350,6 +358,16 @@ function ScanStationContent() {
 
     async function startCameraScanner() {
       try {
+        if (typeof window !== "undefined" && !window.isSecureContext) {
+          setErrorMessage(
+            lang === "en"
+              ? "Camera access requires HTTPS or localhost. Please use manual Student ID entry."
+              : "Trình duyệt yêu cầu kết nối an toàn HTTPS hoặc localhost để bật Camera. Bạn có thể nhập MSSV thủ công bên dưới."
+          );
+          setCameraActive(false);
+          return;
+        }
+
         const { Html5Qrcode, Html5QrcodeSupportedFormats } = await import("html5-qrcode");
         if (isCancelled) return;
 
@@ -532,6 +550,13 @@ function ScanStationContent() {
           </div>
 
           <div className="pl-3 border-l border-gray-100 flex items-center gap-2">
+            <Link
+              href="/qr-station"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-slate-700 text-xs font-semibold transition"
+            >
+              <QrCode className="h-3.5 w-3.5 text-red-700" />
+              <span>{lang === "en" ? "Dynamic QR" : "Trạm QR động"}</span>
+            </Link>
             {user ? (
               <>
                 <Link

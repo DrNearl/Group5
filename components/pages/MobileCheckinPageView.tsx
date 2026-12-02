@@ -7,293 +7,248 @@ import { soundFX } from "@/lib/audio";
 import {
   CheckCircle2,
   AlertTriangle,
-  Smartphone,
-  Laptop,
-  ArrowRight,
-  Sparkles,
-  LogIn,
-  LogOut,
   RefreshCw,
   Home,
   MapPin,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
+import { getAssetPath } from "@/lib/asset-path";
 
-// Tọa độ Cơ sở chính ĐH Văn Lang
-const VLU_CAMPUS = { lat: 10.82754, lng: 106.70003, maxRadius: 300 };
-
-function calculateHaversine(lat1: number, lon1: number, lat2: number, lon2: number) {
-  const R = 6371e3;
-  const phi1 = (lat1 * Math.PI) / 180;
-  const phi2 = (lat2 * Math.PI) / 180;
-  const deltaPhi = ((lat2 - lat1) * Math.PI) / 180;
-  const deltaLambda = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
-    Math.cos(phi1) * Math.cos(phi2) * Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c);
-}
-
-function MobileCheckInContent() {
-  const { lang, t } = useLanguage();
+function MobileCheckinContent() {
   const searchParams = useSearchParams();
-  const token = searchParams.get("token") || "";
-  const labCode = searchParams.get("lab") || "LAB-A518";
+  const token = searchParams.get("token");
+  const { user } = useAuth();
+  const { lang } = useLanguage();
 
   const [studentCode, setStudentCode] = useState<string>("");
   const [rememberMe, setRememberMe] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
-  const [result, setResult] = useState<any | null>(null);
+  const [submitPhase, setSubmitPhase] = useState<"idle" | "gps" | "verify">("idle");
+  const [result, setResult] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // GPS & Device state
   const [deviceId, setDeviceId] = useState<string>("");
-  const [geoStatus, setGeoStatus] = useState<"IDLE" | "LOCATING" | "SUCCESS" | "DENIED" | "ERROR">("LOCATING");
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [distanceMeters, setDistanceMeters] = useState<number | null>(null);
 
-  const { user } = useAuth();
-
-  // Khởi tạo Device ID & nạp MSSV
   useEffect(() => {
     try {
-      let dId = localStorage.getItem("vlu_device_id");
-      if (!dId) {
-        dId = "dev_" + Math.random().toString(36).substring(2, 10) + "_" + Date.now();
-        localStorage.setItem("vlu_device_id", dId);
+      let devId = localStorage.getItem("vlu_device_id");
+      if (!devId) {
+        devId = "DEV-" + Math.random().toString(36).substring(2, 10).toUpperCase() + "-" + Date.now().toString(36).toUpperCase();
+        localStorage.setItem("vlu_device_id", devId);
       }
-      setDeviceId(dId);
+      setDeviceId(devId);
 
       if (user?.studentCode) {
         setStudentCode(user.studentCode);
       } else {
         const savedCode = localStorage.getItem("vlu_saved_student_code");
-        if (savedCode) {
-          setStudentCode(savedCode);
-        }
+        if (savedCode) setStudentCode(savedCode);
       }
-    } catch (e) {}
+    } catch {}
   }, [user]);
-
-  // Hàm xin quyền và lấy tọa độ GPS
-  const requestLocation = () => {
-    setGeoStatus("LOCATING");
-    setErrorMsg(null);
-
-    if (typeof window === "undefined" || !navigator.geolocation) {
-      setGeoStatus("ERROR");
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        setCoords({ lat, lng });
-        const dist = calculateHaversine(lat, lng, VLU_CAMPUS.lat, VLU_CAMPUS.lng);
-        setDistanceMeters(dist);
-        setGeoStatus("SUCCESS");
-      },
-      (err) => {
-        console.warn("Lỗi GPS:", err);
-        if (err.code === err.PERMISSION_DENIED) {
-          setGeoStatus("DENIED");
-        } else {
-          setGeoStatus("ERROR");
-        }
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
-  };
-
-  // Không bắt buộc GPS (vị trí làm sau)
-  useEffect(() => {}, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!studentCode.trim()) {
-      setErrorMsg(lang === "en" ? "Please enter your student ID." : "Vui lòng nhập Mã số sinh viên (MSSV) của bạn!");
+    const cleanCode = studentCode.trim();
+    if (!cleanCode) {
+      setErrorMsg(lang === "en" ? "Please enter your Student ID." : "Vui lòng nhập Mã số sinh viên (MSSV).");
       return;
     }
 
     if (!token) {
-      setErrorMsg(lang === "en" ? "A valid QR session was not found. Please scan the code on the Lab screen again." : "Không tìm thấy mã phiên QR hợp lệ! Vui lòng quét lại mã QR trên màn hình phòng Lab.");
+      setErrorMsg(
+        lang === "en"
+          ? "Invalid QR session. Please scan the QR code on the Lab screen again."
+          : "Không tìm thấy mã phiên QR hợp lệ. Vui lòng quét lại mã QR trên màn hình phòng Lab."
+      );
+      return;
+    }
+
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      soundFX.playWarning();
+      setErrorMsg(
+        lang === "en"
+          ? "Browser requires HTTPS to request GPS permission. Please open via the HTTPS link."
+          : "Trình duyệt yêu cầu kết nối HTTPS để bật định vị GPS. Vui lòng truy cập qua link HTTPS của hệ thống."
+      );
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      soundFX.playWarning();
+      setErrorMsg(
+        lang === "en"
+          ? "Your browser does not support GPS location."
+          : "Trình duyệt của bạn không hỗ trợ định vị GPS."
+      );
       return;
     }
 
     setIsSubmitting(true);
+    setSubmitPhase("gps");
     setErrorMsg(null);
     setResult(null);
 
-    // Lưu MSSV nếu sinh viên tick nhớ
     if (rememberMe) {
       try {
-        localStorage.setItem("vlu_saved_student_code", studentCode.trim());
-      } catch (e) {}
+        localStorage.setItem("vlu_saved_student_code", cleanCode);
+      } catch {}
     }
 
     try {
-      const res = await fetch("/api/qr/verify", {
+      const coords = await new Promise<{ lat: number; lng: number }>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+          (err) => reject(err),
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+        );
+      });
+
+      setSubmitPhase("verify");
+
+      const res = await fetch(getAssetPath("/api/qr/verify"), {
         method: "POST",
         headers: { "Content-Type": "application/json", "Accept-Language": lang },
         body: JSON.stringify({
           token,
-          studentCode: studentCode.trim(),
-          latitude: coords?.lat,
-          longitude: coords?.lng,
+          studentCode: cleanCode,
           deviceId,
+          latitude: coords.lat,
+          longitude: coords.lng,
           clientNote: "Mobile Browser Check-in",
         }),
       });
 
       const data = await res.json();
-
       if (!data.success) {
         soundFX.playWarning();
-        setErrorMsg(data.message || (lang === "en" ? "Verification failed." : "Xác thực thất bại!"));
+        setErrorMsg(data.message || (lang === "en" ? "Verification failed." : "Xác thực điểm danh thất bại."));
         return;
       }
 
-      // Phát âm thanh tương ứng
-      if (data.action === "CHECK_IN") {
-        soundFX.playCheckIn();
-      } else {
-        soundFX.playCheckOut();
-      }
+      if (data.action === "CHECK_IN") soundFX.playCheckIn();
+      else soundFX.playCheckOut();
 
       setResult(data);
     } catch (err: any) {
       soundFX.playWarning();
-      setErrorMsg(lang === "en" ? "Unable to connect to the server." : "Không thể kết nối đến máy chủ: " + err.message);
+      if (err && typeof err.code === "number") {
+        if (err.code === 1) {
+          setErrorMsg(
+            lang === "en"
+              ? "GPS permission was denied. Please allow location access in your browser settings and try again."
+              : "Bạn đã từ chối quyền định vị GPS. Vui lòng cho phép truy cập vị trí trong trình duyệt rồi bấm lại."
+          );
+        } else if (err.code === 3) {
+          setErrorMsg(
+            lang === "en"
+              ? "GPS request timed out. Please turn on Location Services and try again."
+              : "Hết thời gian lấy vị trí GPS. Vui lòng bật Dịch vụ định vị trên điện thoại và thử lại."
+          );
+        } else {
+          setErrorMsg(
+            lang === "en"
+              ? "Unable to determine your GPS location. Please try again."
+              : "Không thể xác định tọa độ GPS hiện tại. Vui lòng thử lại."
+          );
+        }
+      } else {
+        setErrorMsg(lang === "en" ? "Unable to connect to the server." : "Không thể kết nối đến máy chủ. Vui lòng thử lại.");
+      }
     } finally {
       setIsSubmitting(false);
+      setSubmitPhase("idle");
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] text-slate-900 flex flex-col items-center justify-between p-4 sm:p-6 font-sans">
-      {/* HEADER DI ĐỘNG */}
-      <div className="w-full max-w-md pt-2 space-y-3">
+    <div className="min-h-screen bg-[#F8F9FA] text-slate-900 flex flex-col items-center justify-center p-4 font-sans">
+      <div className="w-full max-w-md space-y-4">
+        {/* HEADER */}
         <div className="flex items-center justify-between">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-50 text-red-700 text-[11px] font-bold border border-red-100 shadow-2xs">
-            <span>🏫</span>
-            <span>ĐẠI HỌC VĂN LANG</span>
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wide text-red-700">
+              {lang === "en" ? "Van Lang University • FIT" : "Khoa CNTT • Đại học Văn Lang"}
+            </p>
+            <h1 className="text-xl font-bold text-slate-900 mt-0.5">
+              {lang === "en" ? "Lab Shift Check-in" : "Điểm danh trực phòng Lab"}
+            </h1>
           </div>
-
           <Link
             href="/"
-            className="p-1.5 rounded-lg bg-white border border-gray-200 text-gray-500 hover:text-gray-900 text-xs flex items-center gap-1 shadow-2xs"
-            title={t.mobileCheckin.home}
+            className="p-2 rounded-xl bg-white border border-gray-200 text-slate-500 hover:text-slate-900 transition"
+            title={lang === "en" ? "Home" : "Trang chủ"}
           >
             <Home className="h-4 w-4" />
           </Link>
         </div>
 
-        <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-[#0F172A] flex items-center gap-2">
-            <Smartphone className="h-5 w-5 text-red-600" />
-            {lang === "en" ? "Lab shift attendance" : "Điểm danh ca trực phòng Lab"}
-          </h1>
-          <p className="text-xs text-slate-500 font-medium">
-            {t.mobileCheckin.title} • {lang === "en" ? "Room 5.18, Building A" : "Phòng 5.18, Tòa A"}
-          </p>
-        </div>
-      </div>
-
-      {/* THẺ FORM CHÍNH */}
-      <div className="w-full max-w-md my-auto">
-        <div className="bg-white rounded-3xl border border-gray-200 p-6 shadow-sm space-y-5">
-          {/* HIỂN THỊ KẾT QUẢ THÀNH CÔNG */}
+        {/* CARD CHÍNH */}
+        <div className="bg-white rounded-2xl border border-gray-200 p-5 sm:p-6 shadow-xs">
           {result ? (
-            <div className="space-y-4 animate-in fade-in zoom-in-95 duration-300">
-              <div
-                className={`p-4 rounded-2xl border flex items-start gap-3 ${
-                  result.action === "CHECK_IN"
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                    : "bg-blue-50 border-blue-200 text-blue-900"
-                }`}
-              >
-                <div
-                  className={`p-2 rounded-xl ${
-                    result.action === "CHECK_IN" ? "bg-emerald-100 text-emerald-700" : "bg-blue-100 text-blue-700"
-                  }`}
-                >
-                  <CheckCircle2 className="h-6 w-6" />
-                </div>
-                <div className="space-y-1">
-                  <div className="font-extrabold text-base flex items-center gap-1.5">
-                    {result.action === "CHECK_IN" ? (
-                      <>
-                        <LogIn className="h-4 w-4" /> {lang === "en" ? "CHECK-IN SUCCESSFUL" : "CHECK-IN THÀNH CÔNG"}
-                      </>
-                    ) : (
-                      <>
-                        <LogOut className="h-4 w-4" /> {lang === "en" ? "CHECK-OUT SUCCESSFUL" : "CHECK-OUT THÀNH CÔNG"}
-                      </>
-                    )}
+            <div className="space-y-4">
+              <div className="flex items-start gap-3 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold text-sm">
+                    {result.action === "CHECK_IN"
+                      ? (lang === "en" ? "Check-in successful" : "Check-in thành công")
+                      : (lang === "en" ? "Check-out successful" : "Check-out thành công")}
                   </div>
-                  <div className="text-xs font-semibold">{result.message}</div>
+                  <p className="text-xs text-emerald-800 mt-0.5">{result.message}</p>
                 </div>
               </div>
 
-              {/* Chi tiết sinh viên */}
-              <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 text-xs space-y-2.5">
-                <div className="flex justify-between items-center border-b border-gray-200 pb-2">
-                  <span className="text-gray-500">{t.mobileCheckin.student}</span>
-                  <span className="font-bold text-slate-900 text-sm">{result.data.studentName}</span>
+              <div className="rounded-xl border border-gray-200 divide-y divide-gray-100 text-xs">
+                <div className="flex justify-between px-3.5 py-2.5">
+                  <span className="text-slate-500">{lang === "en" ? "Student" : "Sinh viên"}</span>
+                  <span className="font-semibold text-slate-900">{result.data.studentName}</span>
                 </div>
-                <div className="flex justify-between items-center border-b border-gray-200 pb-2 font-mono">
-                  <span className="text-gray-500 font-sans">{t.mobileCheckin.studentCode}</span>
-                  <span className="font-bold text-slate-800">{result.data.studentCode}</span>
+                <div className="flex justify-between px-3.5 py-2.5">
+                  <span className="text-slate-500">{lang === "en" ? "Student ID" : "MSSV"}</span>
+                  <span className="font-mono font-semibold text-slate-900">{result.data.studentCode}</span>
                 </div>
-                <div className="flex justify-between items-center border-b border-gray-200 pb-2 font-mono">
-                  <span className="text-gray-500 font-sans">{t.mobileCheckin.checkInTime}</span>
-                  <span className="font-bold text-emerald-700">
+                <div className="flex justify-between px-3.5 py-2.5">
+                  <span className="text-slate-500">{lang === "en" ? "Check-in time" : "Giờ vào"}</span>
+                  <span className="font-mono font-semibold text-emerald-700">
                     {new Date(result.data.checkInTime).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN")}
                   </span>
                 </div>
                 {result.data.checkOutTime && (
-                  <div className="flex justify-between items-center border-b border-gray-200 pb-2 font-mono">
-                    <span className="text-gray-500 font-sans">{t.mobileCheckin.checkOutTime}</span>
-                    <span className="font-bold text-blue-700">
+                  <div className="flex justify-between px-3.5 py-2.5">
+                    <span className="text-slate-500">{lang === "en" ? "Check-out time" : "Giờ ra"}</span>
+                    <span className="font-mono font-semibold text-slate-900">
                       {new Date(result.data.checkOutTime).toLocaleTimeString(lang === "en" ? "en-US" : "vi-VN")}
                     </span>
                   </div>
                 )}
                 {result.data.durationText && (
-                  <div className="flex justify-between items-center pt-1 font-mono">
-                    <span className="text-gray-500 font-sans">{t.mobileCheckin.duration}</span>
-                    <span className="font-bold text-blue-900 bg-blue-100/60 px-2 py-0.5 rounded text-xs">
-                      {result.data.durationText}
-                    </span>
+                  <div className="flex justify-between px-3.5 py-2.5">
+                    <span className="text-slate-500">{lang === "en" ? "Duration" : "Thời lượng"}</span>
+                    <span className="font-semibold text-slate-900">{result.data.durationText}</span>
                   </div>
                 )}
               </div>
 
               <button
+                type="button"
                 onClick={() => setResult(null)}
-                className="w-full py-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-slate-800 font-bold text-xs transition"
+                className="w-full py-2.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-slate-800 font-semibold text-xs transition cursor-pointer"
               >
-                {lang === "en" ? "Scan another time" : "Thực hiện lượt quét khác"}
+                {lang === "en" ? "Done" : "Hoàn tất"}
               </button>
             </div>
           ) : (
-            /* FORM NHẬP THÔNG TIN VÀ NÚT BẤM */
             <form onSubmit={handleSubmit} className="space-y-4">
               {errorMsg && (
-                <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 text-xs flex items-start gap-2.5">
-                  <AlertTriangle className="h-4 w-4 text-rose-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-bold">{t.mobileCheckin.errorTitle}</div>
-                    <div className="mt-0.5 text-[11px] leading-relaxed">{errorMsg}</div>
-                  </div>
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 text-xs flex items-start gap-2">
+                  <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
                 </div>
               )}
 
               <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1.5 uppercase tracking-wide">
+                <label className="text-xs font-semibold text-slate-700 block mb-1.5">
                   {lang === "en" ? "Student ID *" : "Mã số sinh viên (MSSV) *"}
                 </label>
                 <input
@@ -302,90 +257,67 @@ function MobileCheckInContent() {
                   autoFocus
                   value={studentCode}
                   onChange={(e) => setStudentCode(e.target.value)}
-                  placeholder={lang === "en" ? "Enter student ID (e.g. 2373401010100)" : "Nhập MSSV (VD: 2373401010100)"}
-                  className="w-full bg-white border border-gray-300 focus:border-red-500 focus:ring-2 focus:ring-red-500/20 rounded-xl px-4 py-3 text-sm font-mono font-bold text-slate-900 placeholder:text-gray-400 placeholder:font-sans placeholder:font-normal transition shadow-2xs"
+                  placeholder={lang === "en" ? "e.g. 2373401010100" : "Nhập MSSV (VD: 2373401010100)"}
+                  className="w-full bg-white border border-gray-300 focus:border-red-700 focus:ring-2 focus:ring-red-700/15 rounded-xl px-3.5 py-3 text-sm font-mono font-semibold text-slate-900 placeholder:text-gray-400 placeholder:font-sans placeholder:font-normal outline-none transition"
                 />
               </div>
 
-              {/* Lựa chọn ghi nhớ MSSV */}
-              <div className="flex items-center gap-2 text-xs text-slate-600">
+              <label className="flex items-center gap-2 text-xs text-slate-600 select-none cursor-pointer">
                 <input
                   type="checkbox"
-                  id="remember"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="w-4 h-4 rounded text-red-600 focus:ring-red-500 border-gray-300"
+                  className="w-4 h-4 rounded accent-red-700 border-gray-300"
                 />
-                <label htmlFor="remember" className="select-none font-medium cursor-pointer">
-                  {t.mobileCheckin.remember}
-                </label>
-              </div>
+                <span>{lang === "en" ? "Remember Student ID on this device" : "Ghi nhớ MSSV cho các ca trực sau"}</span>
+              </label>
 
-              {/* Tag mẫu nhanh nếu là SV test */}
-              <div className="pt-1 flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-[11px] text-gray-400">{t.mobileCheckin.quickPick}</span>
-                <button
-                  type="button"
-                  onClick={() => setStudentCode("2373401010100")}
-                  className="px-2.5 py-1 bg-sky-50 text-sky-800 border border-sky-200 rounded-full text-[11px] font-semibold"
-                >
-                  {lang === "en" ? "Nguyen Thien Duc" : "Nguyễn Thiện Đức"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStudentCode("2174802010788")}
-                  className="px-2.5 py-1 bg-purple-50 text-purple-800 border border-purple-200 rounded-full text-[11px] font-semibold"
-                >
-                  {lang === "en" ? "Nguyen Bao Thien" : "Nguyễn Bảo Thiên"}
-                </button>
-              </div>
-
-              {/* NÚT XÁC NHẬN ĐIỂM DANH */}
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-red-600/25 transition-all transform active:scale-98 disabled:opacity-50"
+                className="w-full py-3.5 rounded-xl bg-red-700 hover:bg-red-800 text-white font-semibold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50 cursor-pointer"
               >
                 {isSubmitting ? (
-                  <>
-                    <RefreshCw className="h-4 w-4 animate-spin" />
-                    {lang === "en" ? "Processing attendance..." : "Đang xử lý điểm danh..."}
-                  </>
+                  <RefreshCw className="h-4 w-4 animate-spin" />
                 ) : (
-                  <>
-                    <Sparkles className="h-4 w-4 text-amber-300" />
-                    {t.mobileCheckin.submit}
-                    <ArrowRight className="h-4 w-4" />
-                  </>
+                  <MapPin className="h-4 w-4" />
                 )}
+                <span>
+                  {submitPhase === "gps"
+                    ? (lang === "en" ? "Checking GPS location..." : "Đang xác thực vị trí GPS...")
+                    : submitPhase === "verify"
+                    ? (lang === "en" ? "Confirming..." : "Đang xác nhận...")
+                    : (lang === "en" ? "Confirm attendance" : "Xác nhận điểm danh")}
+                </span>
               </button>
+
+              <p className="text-[11px] text-slate-400 text-center">
+                {lang === "en"
+                  ? "GPS is checked once within Van Lang University (300m) and is not stored."
+                  : "Hệ thống sẽ yêu cầu quyền GPS để xác thực trong khuôn viên ĐH Văn Lang (300m) và không lưu tọa độ."}
+              </p>
             </form>
           )}
         </div>
-      </div>
 
-      {/* FOOTER DI ĐỘNG */}
-      <footer className="w-full max-w-md pb-2 text-center text-[11px] text-slate-400">
-        {lang === "en" ? "Faculty of Information Technology • Van Lang University (Campus 3)" : "Khoa Công nghệ Thông tin • Trường Đại học Văn Lang (CS3)"}
-      </footer>
+        <p className="text-center text-[11px] text-slate-400">
+          Khoa Công nghệ Thông tin • Trường Đại học Văn Lang
+        </p>
+      </div>
     </div>
   );
 }
 
 export default function MobileCheckinPageView() {
-  const { t } = useLanguage();
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
-          <div className="flex items-center gap-2 text-slate-600 text-sm">
-            <RefreshCw className="h-5 w-5 animate-spin text-red-600" />
-            {t.mobileCheckin.loading}
-          </div>
+        <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center text-xs text-slate-500">
+          Đang tải...
         </div>
       }
     >
-      <MobileCheckInContent />
+      <MobileCheckinContent />
     </Suspense>
   );
 }

@@ -2,26 +2,30 @@ import os from "os";
 import { NextRequest, NextResponse } from "next/server";
 import { generateQrSessionToken } from "@/lib/qr-security";
 
-// Hàm lấy địa chỉ IP LAN của máy tính để điện thoại quét mã truy cập được
+// Hàm lấy địa chỉ IP LAN thật (Wi-Fi / Ethernet) của máy tính, bỏ qua card ảo WSL/Docker/Hyper-V
 function getLocalLanIp(): string | null {
   const interfaces = os.networkInterfaces();
-  const candidates: string[] = [];
+  const virtualKeywords = ["warp", "virtual", "pseudo", "wsl", "vethernet", "docker", "hyper-v", "vmware", "vbox", "tailscale", "radmin", "loopback"];
+  const realIps: string[] = [];
+  const fallbackIps: string[] = [];
 
   for (const name of Object.keys(interfaces)) {
-    const isVirtual =
-      name.toLowerCase().includes("warp") ||
-      name.toLowerCase().includes("virtual") ||
-      name.toLowerCase().includes("pseudo");
+    const lower = name.toLowerCase();
+    const isVirtual = virtualKeywords.some((k) => lower.includes(k));
     for (const iface of interfaces[name] || []) {
       if (iface.family === "IPv4" && !iface.internal) {
         if (!isVirtual) {
-          return iface.address; // Ưu tiên card mạng thật (Wi-Fi, Ethernet, Hotspot)
+          realIps.push(iface.address);
+        } else {
+          fallbackIps.push(iface.address);
         }
-        candidates.push(iface.address);
       }
     }
   }
-  return candidates[0] || null;
+
+  // Ưu tiên dải mạng Wi-Fi/LAN phổ biến 192.168.x.x hoặc 10.x.x.x
+  const preferred = realIps.find((ip) => ip.startsWith("192.168.") || ip.startsWith("10."));
+  return preferred || realIps[0] || fallbackIps[0] || null;
 }
 
 export async function handleQrSession(req: NextRequest) {
@@ -33,10 +37,11 @@ export async function handleQrSession(req: NextRequest) {
     const { token, payload } = generateQrSessionToken(labCode, 30);
 
     // Xác định URL đầy đủ để điện thoại quét mã QR mở trực tiếp
-    let host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
+    const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
     const proto = req.headers.get("x-forwarded-proto") || "http";
+    const basePath = (process.env.BASE_PATH || "").replace(/\/$/, "");
 
-    // Nếu đang chạy bằng localhost hoặc 127.0.0.1, tự động thay bằng IP mạng LAN của máy tính
+    // Nếu đang chạy bằng localhost hoặc 127.0.0.1, tự động thay bằng IP mạng LAN thật của máy tính
     const envAppUrl = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
     let checkInUrl = "";
 
@@ -46,9 +51,9 @@ export async function handleQrSession(req: NextRequest) {
       const port = host.split(":")[1] || "3000";
       const lanIp = getLocalLanIp();
       const resolvedHost = lanIp ? `${lanIp}:${port}` : host;
-      checkInUrl = `${proto}://${resolvedHost}/mobile-checkin?token=${token}&lab=${labCode}`;
+      checkInUrl = `${proto}://${resolvedHost}${basePath}/mobile-checkin?token=${token}&lab=${labCode}`;
     } else {
-      checkInUrl = `${proto}://${host}/mobile-checkin?token=${token}&lab=${labCode}`;
+      checkInUrl = `${proto}://${host}${basePath}/mobile-checkin?token=${token}&lab=${labCode}`;
     }
 
     return NextResponse.json({

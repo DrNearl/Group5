@@ -244,8 +244,8 @@ function DashboardContent() {
   const [manualDate, setManualDate] = useState(new Date().toISOString().slice(0, 10));
   const [manualInTime, setManualInTime] = useState("08:00");
   const [manualOutTime, setManualOutTime] = useState("12:00");
-  const [manualNote, setManualNote] = useState(t.dashboard.forgotCardNote);
-  const previousDefaultManualNote = useRef(t.dashboard.forgotCardNote);
+  const [manualNote, setManualNote] = useState<string>(t.dashboard.forgotCardNote);
+  const previousDefaultManualNote = useRef<string>(t.dashboard.forgotCardNote);
   const [manualSubmitting, setManualSubmitting] = useState(false);
   const [adjustmentLog, setAdjustmentLog] = useState<any | null>(null);
   const [adjustmentCheckOutTime, setAdjustmentCheckOutTime] = useState("");
@@ -264,7 +264,14 @@ function DashboardContent() {
 
   const loadDashboard = async () => {
     try {
-      const res = await fetch(getAssetPath("/api/dashboard"));
+      const res = await fetch(getAssetPath("/api/dashboard"), {
+        credentials: "include",
+        headers: {
+          ...(user?.id ? { "x-vlu-user-id": user.id } : {}),
+          ...(user?.email ? { "x-vlu-user-email": user.email } : {}),
+          ...(user?.username ? { "x-vlu-username": user.username } : {}),
+        },
+      });
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error("Dashboard refresh failed");
       setData(json);
@@ -281,7 +288,8 @@ function DashboardContent() {
     // Tự động làm mới dữ liệu mỗi 10 giây
     const interval = setInterval(loadDashboard, 10000);
     return () => clearInterval(interval);
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, user?.username, user?.email]);
 
   const handleForceCheckout = async (logId: string, studentName: string) => {
     if (!confirm(`${t.dashboard.checkoutConfirm} ${studentName}?`)) return;

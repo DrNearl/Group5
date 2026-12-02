@@ -7,17 +7,23 @@ import {
   Moon,
   Settings,
   Sun,
+  Trash2,
   Volume2,
   VolumeX,
 } from "lucide-react";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
+import { getAssetPath } from "@/lib/asset-path";
 import { Locale } from "@/lib/i18n";
 
 function SettingsContent() {
+  const { user, role } = useAuth();
   const { lang, setLang, t } = useLanguage();
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
+  const [isPurging, setIsPurging] = useState<boolean>(false);
+  const [purgeMessage, setPurgeMessage] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -170,6 +176,66 @@ function SettingsContent() {
             />
           </button>
         </section>
+
+        {/* 4. DỌN ẢNH CHỤP WEBCAM CŨ (CHỈ ADMIN) */}
+        {role === "ADMIN" && (
+          <section className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs space-y-3">
+            <div className="flex items-start justify-between gap-4 flex-wrap">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-xl bg-rose-50 text-rose-600 shrink-0">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-gray-900">
+                    {lang === "en" ? "Webcam Snapshot Storage & Cleanup" : "Lưu trữ & dọn ảnh chụp webcam"}
+                  </h2>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {lang === "en"
+                      ? "Remove stored webcam snapshots to protect privacy while keeping check-in/check-out records."
+                      : "Xóa ảnh chụp webcam đã lưu để bảo vệ quyền riêng tư, vẫn giữ nguyên lịch sử giờ trực."}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isPurging}
+                onClick={async () => {
+                  setIsPurging(true);
+                  setPurgeMessage(null);
+                  try {
+                    const res = await fetch(getAssetPath("/api/attendance/purge-snapshots"), {
+                      method: "POST",
+                      credentials: "include",
+                      headers: {
+                        "Content-Type": "application/json",
+                        ...(user?.id ? { "x-vlu-user-id": user.id } : {}),
+                        ...(user?.email ? { "x-vlu-user-email": user.email } : {}),
+                        ...(user?.username ? { "x-vlu-username": user.username } : {}),
+                      },
+                      body: JSON.stringify({ retentionDays: 0 }),
+                    });
+                    const data = await res.json();
+                    setPurgeMessage(data.message || "Hoàn tất.");
+                  } catch {
+                    setPurgeMessage(lang === "en" ? "Connection error." : "Lỗi kết nối máy chủ.");
+                  } finally {
+                    setIsPurging(false);
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
+              >
+                {isPurging
+                  ? (lang === "en" ? "Cleaning..." : "Đang dọn...")
+                  : (lang === "en" ? "Clean webcam snapshots" : "Dọn ảnh chụp webcam")}
+              </button>
+            </div>
+            {purgeMessage && (
+              <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                {purgeMessage}
+              </p>
+            )}
+          </section>
+        )}
       </div>
     </div>
   );

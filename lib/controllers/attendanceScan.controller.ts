@@ -13,6 +13,7 @@ import {
   MIN_SECONDS_BEFORE_RECHECKIN,
 } from "@/lib/attendance-rules";
 import { closeAsMissingCheckout } from "@/lib/attendance-maintenance";
+import { requireStaffAuth } from "@/lib/auth-server";
 const AttendanceStatus = {
   ON_TIME: "ON_TIME",
   LATE: "LATE",
@@ -404,6 +405,9 @@ export async function handleAttendanceScan(req: NextRequest) {
 // GET: Lấy danh sách nhật ký quét gần đây trong ngày và danh sách phòng Lab
 export async function GET(req: NextRequest) {
   try {
+    const staffAuth = await requireStaffAuth(req);
+    const canViewSnapshots = staffAuth.authorized;
+
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
@@ -484,7 +488,7 @@ export async function GET(req: NextRequest) {
         attendanceStatus: log.attendanceStatus,
         totalHours: log.totalHours,
         durationText,
-        snapshot: log.checkInSnapshot,
+        snapshot: canViewSnapshots ? log.checkInSnapshot : null,
       };
     });
 

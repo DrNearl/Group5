@@ -2,6 +2,37 @@ import prisma from "@/lib/prisma";
 import { classifyOpenSession } from "@/lib/attendance-rules";
 
 const MISSING_CHECKOUT = "MISSING_CHECKOUT";
+export const SNAPSHOT_RETENTION_DAYS = 90;
+
+/**
+ * Xóa ảnh chụp webcam (Base64) của các bản ghi điểm danh
+ * nhưng vẫn giữ nguyên thời gian check-in/check-out và tổng số giờ trực.
+ * Nếu retentionDays <= 0 sẽ dọn toàn bộ ảnh chụp webcam hiện có.
+ */
+export async function purgeExpiredSnapshots(
+  retentionDays: number = 0
+): Promise<{ purgedCount: number; cutoffDate: Date | null }> {
+  const hasCutoff = retentionDays > 0;
+  const cutoffDate = hasCutoff
+    ? new Date(Date.now() - Math.floor(retentionDays) * 24 * 60 * 60 * 1000)
+    : null;
+
+  const result = await prisma.attendanceLog.updateMany({
+    where: {
+      ...(cutoffDate ? { createdAt: { lt: cutoffDate } } : {}),
+      OR: [
+        { checkInSnapshot: { not: null } },
+        { checkOutSnapshot: { not: null } },
+      ],
+    },
+    data: {
+      checkInSnapshot: null,
+      checkOutSnapshot: null,
+    },
+  });
+
+  return { purgedCount: result.count, cutoffDate };
+}
 
 export async function closeAsMissingCheckout(logId: string): Promise<boolean> {
   const result = await prisma.attendanceLog.updateMany({
