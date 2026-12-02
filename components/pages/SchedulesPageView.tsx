@@ -77,7 +77,7 @@ function ScheduleTableRow({ schedule, role, onDelete }: { schedule: any; role: s
         <div className="font-semibold text-gray-900">{schedule.user.fullName || "Sinh viên VLU"}</div>
         <div className="mt-1 font-mono text-xs tabular-nums text-gray-700">{schedule.user.studentCode}</div>
       </td>
-      <td className="whitespace-nowrap px-4 py-3 text-gray-800">{schedule.labRoom.labCode}</td>
+      <td className="whitespace-nowrap px-4 py-3 text-gray-800">{schedule.labRoom?.labCode || "GPS"}</td>
       <td className="whitespace-nowrap px-4 py-3 font-mono text-sm tabular-nums text-gray-900">{formatCheckTime(schedule.attendanceLog?.checkInTime)}</td>
       <td className="whitespace-nowrap px-4 py-3 font-mono text-sm tabular-nums text-gray-900">{formatCheckTime(schedule.attendanceLog?.checkOutTime)}</td>
       <td className="px-4 py-3"><AttendanceBadge schedule={schedule} /></td>
@@ -104,7 +104,7 @@ function ScheduleMobileCard({ schedule, role, onDelete }: { schedule: any; role:
       <div className="flex items-start justify-between gap-3 border-b border-gray-200 pb-3">
         <div className="min-w-0">
           <h3 className="font-semibold text-gray-900">{schedule.shift.shiftName}</h3>
-          <p className="mt-1 text-sm tabular-nums text-gray-600">{schedule.shift.startTime}–{schedule.shift.endTime} <span aria-hidden="true">·</span> {schedule.labRoom.labCode}</p>
+          <p className="mt-1 text-sm tabular-nums text-gray-600">{schedule.shift.startTime}–{schedule.shift.endTime} <span aria-hidden="true">·</span> {schedule.labRoom?.labCode || "GPS"}</p>
         </div>
         {role === "ADMIN" && (
           <button

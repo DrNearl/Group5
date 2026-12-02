@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyQrSessionToken } from "@/lib/qr-security";
+import { verifyVluLocation } from "@/lib/geo-security";
 import { getValidStudentCode } from "@/lib/studentCode";
 import {
   classifyOpenSession,
@@ -46,14 +47,29 @@ async function closeAsMissingCheckout(logId: string) {
 }
 
 export async function handleQrVerify(req: NextRequest) {
+  const isEnglish = req.headers.get("accept-language")?.toLowerCase().startsWith("en") ?? false;
   try {
     const body = await req.json();
-    const { token, studentCode, clientNote, latitude, longitude, deviceId } = body;
+    const { token, studentCode, clientNote, latitude, longitude, accuracy, deviceId } = body;
 
     if (!token || !studentCode) {
       return NextResponse.json(
         { success: false, message: "Thiếu mã xác thực QR hoặc Mã số sinh viên!" },
         { status: 400 }
+      );
+    }
+
+    const locationCheck = verifyVluLocation(latitude, longitude, accuracy, isEnglish ? "en" : "vi");
+    if (!locationCheck.isValid) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: locationCheck.code,
+          message: locationCheck.error || "Không thể xác minh vị trí hiện tại.",
+          distanceMeters: locationCheck.distanceMeters >= 0 ? locationCheck.distanceMeters : undefined,
+          accuracyMeters: locationCheck.accuracyMeters ?? undefined,
+        },
+        { status: 403 }
       );
     }
 
@@ -76,9 +92,6 @@ export async function handleQrVerify(req: NextRequest) {
     }
 
     // 2. Tra cứu sinh viên theo MSSV trong cơ sở dữ liệu
-    const { labCode } = verification.payload;
-
-    // 3. Tra cứu sinh viên theo MSSV trong cơ sở dữ liệu
     const student = await prisma.student.findFirst({
       where: { studentCode: cleanStudentCode },
     });
@@ -118,24 +131,6 @@ export async function handleQrVerify(req: NextRequest) {
           { status: 403 }
         );
       }
-    }
-
-    // 5. Lấy thông tin phòng Lab
-    let targetLab = await prisma.labRoom.findFirst({
-      where: {
-        OR: [{ labCode }, { labCode: "LAB-CS3-G801" }],
-      },
-    });
-
-    if (!targetLab) {
-      targetLab = await prisma.labRoom.findFirst();
-    }
-
-    if (!targetLab) {
-      return NextResponse.json(
-        { success: false, message: "Không tìm thấy phòng Lab hợp lệ trên hệ thống!" },
-        { status: 404 }
-      );
     }
 
     // Khung giờ mặc định
@@ -251,7 +246,7 @@ export async function handleQrVerify(req: NextRequest) {
             logId: updatedLog.id,
             studentName: student.fullName,
             studentCode: student.studentCode,
-            labName: targetLab.labName,
+            labName: openLog.dutySchedule.labRoom?.labName || "Xác nhận GPS",
             checkInTime: checkInDate.toISOString(),
             checkOutTime: now.toISOString(),
             totalHours,
@@ -263,7 +258,7 @@ export async function handleQrVerify(req: NextRequest) {
     }
 
     // -------------------------------------------------------------------------
-    // TRƯỜNG HỢP B: CHƯA CHECK-IN -> THỰC HIỆN CHECK-IN VÀO PHÒNG LAB
+    // Trường hợp B: chưa check-in, tạo lượt mới sau khi xác minh GPS.
     // -------------------------------------------------------------------------
     const lastCompletedLog = await prisma.attendanceLog.findFirst({
       where: {
@@ -299,7 +294,7 @@ export async function handleQrVerify(req: NextRequest) {
     const newSchedule = await prisma.dutySchedule.create({
       data: {
         studentId: student.id,
-        labId: targetLab.id,
+        labId: null,
         shiftId: defaultShift.id,
         dutyDate: today,
         scheduleStatus: ScheduleStatus.APPROVED,
@@ -329,10 +324,10 @@ export async function handleQrVerify(req: NextRequest) {
         logId: newLog.id,
         studentName: student.fullName || "Chưa có tên",
         studentCode: student.studentCode,
-        labName: targetLab.labName,
+        labName: "Xác nhận GPS",
         checkInTime: now.toISOString(),
         checkOutTime: null,
-        durationText: "Vừa mới vào phòng Lab",
+        durationText: "Vừa check-in bằng GPS",
         scanMethod: "DYNAMIC_QR",
         ...(previousSessionClosed ? { previousSessionClosed } : {}),
       },

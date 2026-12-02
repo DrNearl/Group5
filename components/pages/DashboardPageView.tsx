@@ -272,11 +272,16 @@ function DashboardContent() {
 
   const handleForceCheckout = async (logId: string, studentName: string) => {
     if (!confirm(`Xác nhận Check-out kết thúc lượt trực cho sinh viên ${studentName}?`)) return;
+    const reason = prompt("Nhập lý do Admin ghi nhận Check-out thủ công:")?.trim() || "";
+    if (reason.length < 5 || reason.length > 300) {
+      alert("Lý do phải có từ 5 đến 300 ký tự.");
+      return;
+    }
     try {
       const res = await fetch(getAssetPath("/api/attendance/scan"), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ logId }),
+        body: JSON.stringify({ logId, reason }),
       });
       const resData = await res.json();
       if (resData.success) {
@@ -295,6 +300,10 @@ function DashboardContent() {
     e.preventDefault();
     if (!manualStudentCode.trim() || !manualDate || !manualInTime) {
       alert("Vui lòng nhập đầy đủ MSSV, ngày và giờ vào!");
+      return;
+    }
+    if (manualNote.trim().length < 5 || manualNote.trim().length > 300) {
+      alert("Vui lòng nhập lý do từ 5 đến 300 ký tự.");
       return;
     }
 
@@ -626,13 +635,15 @@ function DashboardContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={() => setShowManualModal(true)}
-              className="px-3.5 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition"
-            >
-              <PlusCircle className="h-4 w-4" />
-              <span>{t.dashboard.manualBtn}</span>
-            </button>
+            {isAdmin && (
+              <button
+                onClick={() => setShowManualModal(true)}
+                className="px-3.5 py-2 bg-rose-500 hover:bg-rose-600 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition"
+              >
+                <PlusCircle className="h-4 w-4" />
+                <span>{t.dashboard.manualBtn}</span>
+              </button>
+            )}
 
             <button
               onClick={handlePrintReport}
@@ -767,13 +778,15 @@ function DashboardContent() {
                               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                               {t.dashboard.liveStale}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => handleForceCheckout(sv.id, sv.studentName || sv.studentCode)}
-                              className="rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
-                            >
-                              {t.dashboard.forceCheckout}
-                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => handleForceCheckout(sv.id, sv.studentName || sv.studentCode)}
+                                className="rounded-md border border-amber-300 bg-white px-2 py-1 text-xs font-semibold text-amber-800 transition hover:bg-amber-100"
+                              >
+                                {t.dashboard.forceCheckout}
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1292,6 +1305,9 @@ function DashboardContent() {
                 <label className="text-gray-700 font-semibold block mb-1">Lý do ghi nhận bổ sung</label>
                 <input
                   type="text"
+                  required
+                  minLength={5}
+                  maxLength={300}
                   value={manualNote}
                   onChange={(e) => setManualNote(e.target.value)}
                   placeholder="VD: Quên mang thẻ SV, có xác nhận của GVHD"

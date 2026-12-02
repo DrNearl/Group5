@@ -15,30 +15,14 @@ import {
   LogOut,
   RefreshCw,
   Home,
-  MapPin,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-
-// Tọa độ Cơ sở chính ĐH Văn Lang
-const VLU_CAMPUS = { lat: 10.82754, lng: 106.70003, maxRadius: 300 };
-
-function calculateHaversine(lat1: number, lon1: number, lat2: number, lon2: number) {
-  const R = 6371e3;
-  const phi1 = (lat1 * Math.PI) / 180;
-  const phi2 = (lat2 * Math.PI) / 180;
-  const deltaPhi = ((lat2 - lat1) * Math.PI) / 180;
-  const deltaLambda = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(deltaPhi / 2) * Math.sin(deltaPhi / 2) +
-    Math.cos(phi1) * Math.cos(phi2) * Math.sin(deltaLambda / 2) * Math.sin(deltaLambda / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c);
-}
+import { getBrowserLocation, getBrowserLocationErrorMessage } from "@/lib/geo-client";
+import { verifyVluLocation } from "@/lib/geo-security";
 
 function MobileCheckInContent() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token") || "";
-  const labCode = searchParams.get("lab") || "LAB-A518";
 
   const [studentCode, setStudentCode] = useState<string>("");
   const [rememberMe, setRememberMe] = useState<boolean>(true);
@@ -46,11 +30,8 @@ function MobileCheckInContent() {
   const [result, setResult] = useState<any | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // GPS & Device state
+  // Device state
   const [deviceId, setDeviceId] = useState<string>("");
-  const [geoStatus, setGeoStatus] = useState<"IDLE" | "LOCATING" | "SUCCESS" | "DENIED" | "ERROR">("LOCATING");
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [distanceMeters, setDistanceMeters] = useState<number | null>(null);
 
   const { user } = useAuth();
 
@@ -75,40 +56,6 @@ function MobileCheckInContent() {
     } catch (e) {}
   }, [user]);
 
-  // Hàm xin quyền và lấy tọa độ GPS
-  const requestLocation = () => {
-    setGeoStatus("LOCATING");
-    setErrorMsg(null);
-
-    if (typeof window === "undefined" || !navigator.geolocation) {
-      setGeoStatus("ERROR");
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = pos.coords.latitude;
-        const lng = pos.coords.longitude;
-        setCoords({ lat, lng });
-        const dist = calculateHaversine(lat, lng, VLU_CAMPUS.lat, VLU_CAMPUS.lng);
-        setDistanceMeters(dist);
-        setGeoStatus("SUCCESS");
-      },
-      (err) => {
-        console.warn("Lỗi GPS:", err);
-        if (err.code === err.PERMISSION_DENIED) {
-          setGeoStatus("DENIED");
-        } else {
-          setGeoStatus("ERROR");
-        }
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
-  };
-
-  // Không bắt buộc GPS (vị trí làm sau)
-  useEffect(() => {}, []);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!studentCode.trim()) {
@@ -117,7 +64,7 @@ function MobileCheckInContent() {
     }
 
     if (!token) {
-      setErrorMsg("Không tìm thấy mã phiên QR hợp lệ! Vui lòng quét lại mã QR trên màn hình phòng Lab.");
+      setErrorMsg("Không tìm thấy mã phiên QR hợp lệ! Vui lòng quét lại mã QR điểm danh.");
       return;
     }
 
@@ -133,14 +80,26 @@ function MobileCheckInContent() {
     }
 
     try {
+      const location = await getBrowserLocation();
+      const locationCheck = verifyVluLocation(
+        location.latitude,
+        location.longitude,
+        location.accuracy
+      );
+      if (!locationCheck.isValid) {
+        setErrorMsg(locationCheck.error || "Không thể xác minh vị trí hiện tại.");
+        return;
+      }
+
       const res = await fetch("/api/qr/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           token,
           studentCode: studentCode.trim(),
-          latitude: coords?.lat,
-          longitude: coords?.lng,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          accuracy: location.accuracy,
           deviceId,
           clientNote: "Mobile Browser Check-in",
         }),
@@ -164,7 +123,11 @@ function MobileCheckInContent() {
       setResult(data);
     } catch (err: any) {
       soundFX.playWarning();
-      setErrorMsg("Không thể kết nối đến máy chủ: " + err.message);
+      setErrorMsg(
+        err?.name === "BrowserLocationError"
+          ? getBrowserLocationErrorMessage(err, "vi")
+          : "Không thể kết nối đến máy chủ: " + err.message
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -192,7 +155,7 @@ function MobileCheckInContent() {
         <div>
           <h1 className="text-xl font-extrabold tracking-tight text-[#0F172A] flex items-center gap-2">
             <Smartphone className="h-5 w-5 text-red-600" />
-            Điểm Danh Ca Trực Phòng LAB
+            Điểm Danh Ca Trực
           </h1>
           <p className="text-xs text-slate-500 font-medium">
             Điểm danh qua mã QR • Phòng 5.18, Tòa A

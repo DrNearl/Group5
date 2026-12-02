@@ -3,6 +3,7 @@ import prisma from "@/lib/prisma";
 import { recordAuditLog } from "@/lib/audit";
 import { parseVluStudentInfo } from "@/lib/vlu-student-helper";
 import { verifyPersonalQrToken } from "@/lib/qr-security";
+import { verifyVluLocation } from "@/lib/geo-security";
 import {
   classifyOpenSession,
   formatCooldownWait,
@@ -13,6 +14,7 @@ import {
   MIN_SECONDS_BEFORE_RECHECKIN,
 } from "@/lib/attendance-rules";
 import { closeAsMissingCheckout } from "@/lib/attendance-maintenance";
+import { requireAdminAuth } from "@/lib/auth-server";
 const AttendanceStatus = {
   ON_TIME: "ON_TIME",
   LATE: "LATE",
@@ -55,15 +57,18 @@ function checkScanCooldown(
   });
 }
 
-// API Xử lý Điểm danh Check-in / Check-out Tự do vào - ra phòng Lab
+// API xử lý check-in/check-out sau khi xác minh vị trí GPS.
 export async function handleAttendanceScan(req: NextRequest) {
+  const isEnglish = req.headers.get("accept-language")?.toLowerCase().startsWith("en") ?? false;
   try {
     const body = await req.json();
     const {
       barcode,
       scanMethod = "USB_SCANNER",
       snapshotBase64 = null,
-      labId = null,
+      latitude,
+      longitude,
+      accuracy,
     } = body;
 
     if (!barcode || typeof barcode !== "string") {
@@ -87,8 +92,22 @@ export async function handleAttendanceScan(req: NextRequest) {
       });
     }
 
+    const locationCheck = verifyVluLocation(latitude, longitude, accuracy, isEnglish ? "en" : "vi");
+    if (!locationCheck.isValid) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: locationCheck.code,
+          message: locationCheck.error || "Không thể xác minh vị trí hiện tại.",
+          distanceMeters: locationCheck.distanceMeters >= 0 ? locationCheck.distanceMeters : undefined,
+          accuracyMeters: locationCheck.accuracyMeters ?? undefined,
+        },
+        { status: 403 }
+      );
+    }
+
     // =========================================================================
-    // 2. ĐIỂM DANH SINH VIÊN (CHECK-IN / CHECK-OUT PHÒNG LAB)
+    // 2. Điểm danh sinh viên (check-in/check-out trong vùng GPS)
     // Hỗ trợ Thẻ Sinh Viên (Barcode/MSSV) VÀ Thẻ QR Cá Nhân có chữ ký HMAC (VLUQR:...)
     // =========================================================================
     const isPersonalQr = cleanBarcode.startsWith("VLUQR:");
@@ -152,24 +171,6 @@ export async function handleAttendanceScan(req: NextRequest) {
       }
     }
 
-    // Lấy thông tin phòng Lab thực tế
-    let targetLab = labId ? await prisma.labRoom.findUnique({ where: { id: labId } }) : null;
-    if (!targetLab) {
-      targetLab = await prisma.labRoom.findFirst({
-        where: { labCode: "LAB-CS3-G801" },
-      });
-      if (!targetLab) {
-        targetLab = await prisma.labRoom.findFirst();
-      }
-    }
-
-    if (!targetLab) {
-      return NextResponse.json(
-        { success: false, message: "Không tìm thấy phòng Lab hợp lệ trong hệ thống!" },
-        { status: 404 }
-      );
-    }
-
     // Khung giờ mặc định
     let defaultShift = await prisma.shift.findFirst();
     if (!defaultShift) {
@@ -231,7 +232,7 @@ export async function handleAttendanceScan(req: NextRequest) {
       if (sessionState === "VALID") {
         const diffMs = now.getTime() - checkInDate.getTime();
 
-        // Tính chính xác Giờ - Phút - Giây có mặt tại phòng Lab
+        // Tính chính xác thời lượng giữa check-in và check-out.
         const totalSeconds = Math.max(1, Math.floor(diffMs / 1000));
         const hours = Math.floor(totalSeconds / 3600);
         const minutes = Math.floor((totalSeconds % 3600) / 60);
@@ -278,8 +279,8 @@ export async function handleAttendanceScan(req: NextRequest) {
             logId: updatedLog.id,
             studentName: student.fullName || "Chưa có tên",
             studentCode: student.studentCode,
-            labName: openLog.dutySchedule.labRoom.labName,
-            shiftName: "Check-out phòng Lab",
+            labName: openLog.dutySchedule.labRoom?.labName || "GPS",
+            shiftName: "Check-out",
             checkInTime: checkInDate.toISOString(),
             checkOutTime: now.toISOString(),
             totalHours: totalHours,
@@ -293,7 +294,7 @@ export async function handleAttendanceScan(req: NextRequest) {
     }
 
     // -------------------------------------------------------------------------
-    // TRƯỜNG HỢP B: CHƯA CHECK-IN -> THỰC HIỆN CHECK-IN VÀO PHÒNG LAB
+    // Trường hợp B: chưa check-in, tạo lượt mới sau khi xác minh GPS.
     // -------------------------------------------------------------------------
     const lastCompletedLog = await prisma.attendanceLog.findFirst({
       where: {
@@ -319,11 +320,11 @@ export async function handleAttendanceScan(req: NextRequest) {
     const newSchedule = await prisma.dutySchedule.create({
       data: {
         studentId: student.id,
-        labId: targetLab.id,
+        labId: null,
         shiftId: defaultShift.id,
         dutyDate: today,
         scheduleStatus: ScheduleStatus.APPROVED,
-        note: isPersonalQr ? "Điểm danh bằng Thẻ QR cá nhân" : "Điểm danh vào phòng Lab",
+        note: isPersonalQr ? "Điểm danh bằng Thẻ QR cá nhân (GPS)" : "Điểm danh bằng GPS",
       },
     });
 
@@ -345,14 +346,14 @@ export async function handleAttendanceScan(req: NextRequest) {
       action: "CHECK_IN",
       status: AttendanceStatus.ON_TIME,
       message: previousSessionClosed
-        ? `Check-in thành công vào phòng Lab lúc ${now.toLocaleTimeString("vi-VN")}! Lượt vào lúc ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} chưa check-out nên đã được đánh dấu 'Quên check-out'. Check-in mới lúc ${formatLabTime(now)}.`
-        : `Check-in thành công vào phòng Lab lúc ${now.toLocaleTimeString("vi-VN")}!`,
+        ? `Check-in GPS thành công lúc ${now.toLocaleTimeString("vi-VN")}! Lượt vào lúc ${formatLabTimeAndDate(new Date(previousSessionClosed.checkInTime))} chưa check-out nên đã được đánh dấu 'Quên check-out'. Check-in mới lúc ${formatLabTime(now)}.`
+        : `Check-in GPS thành công lúc ${now.toLocaleTimeString("vi-VN")}!`,
       data: {
         logId: newLog.id,
         studentName: student.fullName || "Chưa có tên",
         studentCode: student.studentCode,
-        labName: targetLab.labName,
-        shiftName: "Check-in phòng Lab",
+        labName: "Xác nhận GPS",
+        shiftName: "Check-in GPS",
         checkInTime: now.toISOString(),
         checkOutTime: null,
         totalHours: 0,
@@ -445,8 +446,8 @@ export async function GET(req: NextRequest) {
         id: log.id,
         studentName: log.dutySchedule.student.fullName || "Chưa có tên",
         studentCode: log.dutySchedule.student.studentCode,
-        labCode: log.dutySchedule.labRoom.labCode,
-        labName: log.dutySchedule.labRoom.labName,
+        labCode: log.dutySchedule.labRoom?.labCode || "GPS",
+        labName: log.dutySchedule.labRoom?.labName || "Xác nhận GPS",
         shiftName: log.dutySchedule.shift.shiftName,
         checkInTime: log.checkInTime,
         checkOutTime: log.checkOutTime,
@@ -466,7 +467,7 @@ export async function GET(req: NextRequest) {
         studentId: log.dutySchedule.student.id,
         studentName: log.dutySchedule.student.fullName || "Chưa có tên",
         studentCode: log.dutySchedule.student.studentCode,
-        labCode: log.dutySchedule.labRoom.labCode,
+        labCode: log.dutySchedule.labRoom?.labCode || "GPS",
         checkInTime: log.checkInTime,
         attendanceStatus: log.attendanceStatus,
       })),
@@ -484,10 +485,20 @@ export async function GET(req: NextRequest) {
 
 // Giảng viên / Quản lý Check-out thủ công nếu sinh viên quên quẹt thẻ lúc ra về
 export async function handleManualCheckout(req: NextRequest) {
+  const auth = await requireAdminAuth(req);
+  if (!auth.authorized) {
+    return NextResponse.json({ success: false, message: auth.message }, { status: auth.status });
+  }
+
   try {
-    const { logId } = await req.json();
+    const body = await req.json();
+    const logId = body?.logId;
+    const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
     if (!logId) {
       return NextResponse.json({ success: false, message: "Thiếu logId!" }, { status: 400 });
+    }
+    if (reason.length < 5 || reason.length > 300) {
+      return NextResponse.json({ success: false, message: "Lý do ghi nhận phải có từ 5 đến 300 ký tự." }, { status: 400 });
     }
 
     const log = await prisma.attendanceLog.findUnique({
@@ -543,9 +554,10 @@ export async function handleManualCheckout(req: NextRequest) {
 
     await recordAuditLog({
       req,
+      actor: auth.user,
       action: "FORCE_CHECKOUT",
       target: `${log.dutySchedule.student.fullName || "Chưa có tên"} (${log.dutySchedule.student.studentCode})`,
-      detail: `Force-checkout lúc ${now.toLocaleString("vi-VN")}`,
+      detail: `Force-checkout lúc ${now.toLocaleString("vi-VN")} • Lý do: ${reason}`,
     });
 
     return NextResponse.json({

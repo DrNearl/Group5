@@ -1,8 +1,8 @@
 # VLU Lab Attendance & Management System
 
-A web application for Van Lang University lab staff to manage student duty schedules, record attendance, track lab equipment, and follow equipment incidents. Students check in at a barcode scan station or from their phones by scanning the lab's rotating QR code.
+A web application for Van Lang University to manage student duty schedules, attendance, lab equipment, and incidents. Students check in and out from a browser by scanning a student card or personal QR code; the browser requests GPS location and the server validates it against the campus geofence.
 
-Built with Next.js (App Router), TypeScript, Tailwind CSS, and Prisma. The default database is a local SQLite file, so you do not need to install or run a database server.
+Built with Next.js (App Router), TypeScript, Tailwind CSS, Prisma, and PostgreSQL.
 
 ## Contents
 
@@ -16,11 +16,12 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, and Prisma. The defau
 - [Project layout](#project-layout)
 - [Troubleshooting](#troubleshooting)
 - [Deployment notes](#deployment-notes)
+- [Known limitations](#known-limitations)
 - [Documentation](#documentation)
 
 ## Features
 
-- **Attendance.** Scan student cards with a USB barcode scanner or a webcam, or let students check in from a phone through a rotating, signed QR session.
+- **Attendance.** Students scan a barcode or personal QR code, or use the rotating QR session from a phone. Check-in and check-out require GPS coordinates inside the configured campus boundary.
 - **Students.** Maintain student records, import student lists, and issue or revoke individual QR codes. Individual codes can be sent by email through Brevo.
 - **Duty schedules.** Assign students to labs and shifts, then review their attendance.
 - **Lab operations.** Manage the equipment inventory and follow each incident through to resolution.
@@ -30,19 +31,19 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, and Prisma. The defau
 ## Requirements
 
 - Node.js 18 or later, with npm
+- PostgreSQL 14 or later, with an empty database created for this app
 - Git, if you are cloning the repository
 
 ## Quick start
 
-1. Clone the repository and install dependencies:
+1. Clone the repository:
 
    ```bash
    git clone https://github.com/DrNearl/Group5.git
    cd Group5
-   npm install
    ```
 
-2. Create your environment file from the template:
+2. Create `.env` from the template before installing dependencies. Prisma Client is generated automatically during install and needs the datasource URL from this file.
 
    ```bash
    # macOS / Linux
@@ -52,31 +53,36 @@ Built with Next.js (App Router), TypeScript, Tailwind CSS, and Prisma. The defau
    Copy-Item .env.example .env
    ```
 
-3. Open `.env` and replace the example values of `JWT_SECRET` and `QR_JWT_SECRET` with private random strings (see [Configuration](#configuration)). Leave the SQLite `DATABASE_URL` as it is.
+3. Edit `.env`: set `DATABASE_URL` to your PostgreSQL username, password, host, port, and database; replace both example secrets with different private random values (see [Configuration](#configuration)). Create the database in PostgreSQL before continuing. For example, create a database named `fitlab_db`.
 
-4. Generate the Prisma Client, create the database, and load sample data:
+4. Install dependencies. The `postinstall` script generates Prisma Client from the checked-in schema. The development and build scripts regenerate it before starting too, so a clone or schema update does not keep using a stale client.
 
    ```bash
-   npm run prisma:generate
+   npm install
+   ```
+
+5. Create the tables and load sample data:
+
+   ```bash
    npm run prisma:push
    npm run prisma:seed
    ```
 
-   With the template `DATABASE_URL`, the database file is `prisma/dev.db`. The seed script only adds missing sample records, so you can run it again without losing data.
+   `prisma:push` syncs the schema to the database named in `DATABASE_URL`. The seed script only adds missing sample records, so you can run it again without replacing existing records.
 
-5. Start the development server:
+6. Start the development server:
 
    ```bash
    npm run dev
    ```
 
-6. Open <http://localhost:3000/absproxy/3000>.
+7. Open <http://localhost:3000/absproxy/3000>.
 
    The app is served under the path prefix `/absproxy/3000` by default because it is deployed behind FITLAB's proxy. To serve it somewhere else, set `BASE_PATH` in `.env` and restart the server. For example, `BASE_PATH=` (empty) would serve it from `http://localhost:3000/`. Pages, API routes, and static assets all use the same prefix.
 
 ### Sample account
 
-The seed creates an administrator with username `admin` and password `admin`. Use it for local development only. Change the password after your first sign-in, and never use this account on a shared or production deployment.
+The seed creates an administrator with username `admin` and password `123456`. Use it only for local development; change it before sharing or deploying the app.
 
 ## Configuration
 
@@ -84,10 +90,10 @@ Settings live in `.env`. Do not commit this file or any real credentials.
 
 | Variable | Required | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | Yes | Prisma connection string. The template uses `file:./dev.db` (SQLite). |
+| `DATABASE_URL` | Yes | PostgreSQL connection string, for example `postgresql://postgres:password@localhost:5432/fitlab_db?schema=public`. URL-encode special characters in the password. |
 | `BASE_PATH` | No | Path prefix for the app. Defaults to `/absproxy/3000`. |
-| `QR_JWT_SECRET` | Recommended | Secret that signs the rotating lab QR tokens and individual student QR tokens. The code has a built-in fallback for local development only, so set your own for any shared deployment. |
-| `JWT_SECRET` | Recommended | Fallback signing secret for individual QR codes when `QR_JWT_SECRET` is not set. |
+| `QR_JWT_SECRET` | Yes | Private secret for signing rotating and personal QR tokens. The code has a built-in fallback; replace the example value before use. |
+| `JWT_SECRET` | Yes | Unique random secret of at least 32 characters. Signs staff sessions; the server refuses to start if a placeholder or weak value is used. |
 | `BREVO_API_KEY` | No | Brevo API key, needed only to email individual QR codes to students. |
 | `BREVO_SENDER_EMAIL` | No | Verified Brevo sender address used with the key above. |
 | `NODE_ENV` | No | `development` or `production`. Set by `npm run dev` and `npm start`. |
@@ -102,13 +108,13 @@ Run it once per secret so that `JWT_SECRET` and `QR_JWT_SECRET` differ.
 
 ## How check-in works
 
-There are two ways for a student to be marked present.
+Attendance is based on a student card barcode, personal QR code, or the rotating QR check-in flow. The browser requests a fresh GPS fix for check-in and check-out. The server accepts a location only within 300 m of `10.827687, 106.700021` and when reported GPS accuracy is at most 200 m. If location access is denied, inaccurate, or outside the boundary, the student flow is blocked. GPS coordinates are validated by the server but are supplied by the student's device. An Admin can record or adjust attendance without the student GPS flow by providing a reason; the action is audited.
 
-**Barcode scan station.** A staff member signs in and opens the scan station. Student cards are read by a USB barcode scanner (the home page, `/`) or by a webcam (`/scan-station`). The app plays a sound to confirm each scan.
+**Student card or personal QR.** The scan page can read a card barcode or personal QR code using the device camera. Check-in/out is recorded on the same device after the GPS check succeeds.
 
-**Mobile QR check-in.** A staff member opens `/qr-station` on a screen in the lab. It shows a QR code that rotates and is signed with `QR_JWT_SECRET`. Students scan it with their phones, which opens `/mobile-checkin`. Students do not need to sign in to the management area. Because the code rotates and expires after 30 seconds, a photo of an old code cannot be reused later. The server does not yet verify that the phone is in the lab.
+**Rotating QR session.** `/qr-station` displays a signed QR token that lasts 30 seconds and refreshes every 20 seconds. Students open `/mobile-checkin`, enter their student ID, and submit with GPS enabled. The token is public and its short expiry does not prove physical presence by itself.
 
-Staff can also issue an individual QR code to a single student from `/students`, and revoke it at any time.
+Staff can issue an individual QR code to a student from `/students` and revoke it. A student can also scan their card barcode instead.
 
 ## Pages
 
@@ -127,24 +133,24 @@ Staff can also issue an individual QR code to a single student from `/students`,
 | `/audit-logs` | Administrative activity history |
 | `/settings` | Account settings |
 
-Staff pages are guarded in the browser for signed-in administrators and lecturers. See Known limitations for the current state of server-side API protection. Every path above is relative to `BASE_PATH`.
+Staff pages use a signed, `HttpOnly` session cookie. Server-side checks protect sensitive account, student, audit, profile, and attendance-adjustment operations. API authorization is not complete; see [Known limitations](#known-limitations). Every path above is relative to `BASE_PATH`.
 
 ## Commands
 
 ```bash
-npm run dev               # Start the development server
-npm run build             # Build the production app
+npm install               # Install dependencies and generate Prisma Client
+npm run dev               # Generate Prisma Client, then start the development server
+npm run build             # Generate Prisma Client, then build the production app
 npm start                 # Serve the production build
 npm run lint              # Run Next.js linting
 npm run prisma:generate   # Generate Prisma Client
-npm run prisma:push       # Sync prisma/schema.prisma to the database
+npm run prisma:push       # Generate Prisma Client and sync schema to PostgreSQL
 npm run prisma:seed       # Add sample data
 ```
 
-After you edit `prisma/schema.prisma`, regenerate the client and sync the database:
+After you edit `prisma/schema.prisma`, the dev/build hooks regenerate Prisma Client automatically. To sync the schema to your database, run:
 
 ```bash
-npm run prisma:generate
 npm run prisma:push
 ```
 
@@ -168,9 +174,9 @@ docs/            QR attendance plan and database/CRUD reference
 
 **Prisma reports that the client is missing or out of date.** Run `npm run prisma:generate`, then restart the server.
 
-**Prisma cannot find the database, or tables are missing.** Check that `DATABASE_URL` in `.env` matches the template, then run `npm run prisma:push`.
+**Prisma cannot find the database, or tables are missing.** Make sure PostgreSQL is running, the database in `DATABASE_URL` already exists, and the username/password are correct. Then run `npm run prisma:push`.
 
-**You want a clean database.** Stop the server, delete `prisma/dev.db`, then run `npm run prisma:push` and `npm run prisma:seed`. This removes all existing records.
+**Prisma says `labId` or a relation is missing in `DutySchedule.create()`.** Stop the development server and run `npm run prisma:generate`, then run `npm run prisma:push` and restart with `npm run dev`. `npm install` and the dev/build hooks also generate the client automatically.
 
 **Login fails after you change a secret.** Changing `JWT_SECRET` or `QR_JWT_SECRET` invalidates tokens signed with the old value, including individual QR codes you have already issued. Sign in again and reissue the codes.
 
@@ -181,43 +187,29 @@ docs/            QR attendance plan and database/CRUD reference
 - Set private values for `JWT_SECRET` and `QR_JWT_SECRET`, and change the seeded `admin` password or remove that account.
 - Set `BASE_PATH` to match the path prefix your host serves the app under.
 - Run `npm run build`, then `npm start`.
-- SQLite stores everything in one file (`prisma/dev.db` with the template URL). Back that file up regularly, and keep it out of version control.
+- Back up the PostgreSQL database regularly and keep credentials out of version control.
+
+## Known limitations
+
+This is a coursework prototype. Review these limitations before exposing it to a shared or production network.
+
+### Security and attendance
+
+- Server-side authorization is not applied to every API. Student and staff account management, audit records, profile access, and some attendance adjustments are protected; dashboard reads, schedules, equipment, incidents, scan, and QR session flows still include public or unguarded routes.
+- Staff sessions are HMAC-signed and use an `HttpOnly` cookie. `JWT_SECRET` must be a unique random value with at least 32 characters. The rotating QR module still has a built-in fallback secret, so configure a private `QR_JWT_SECRET` before deployment.
+- GPS is requested by the browser and checked again by the server against the 300 m campus radius and 200 m maximum reported accuracy. The server cannot attest that device-supplied coordinates are genuine; a modified client can forge them.
+- The rotating QR session endpoint is public. Tokens expire after 30 seconds and refresh every 20 seconds, but expiry and GPS checks alone do not prevent a determined user from sharing credentials or spoofing location.
+- The one-device-per-student check relies on a browser identifier stored in `localStorage` and can be bypassed by clearing browser data or using another device.
+- Check-ins create a new attendance schedule using the first shift in the database and currently record `ON_TIME`; they are not matched to assigned duty schedules, and the configured grace period is not applied. New GPS attendance records do not require a lab and store `labId` as `NULL`; existing schedules retain their lab assignments.
+- The QR plan document still describes a 15-second token interval, while the code uses 30-second token expiry and a 20-second display refresh. Automated tests are not included.
+
+### Database and deployment
+
+- PostgreSQL is the active provider. For a new local database, use `npm run prisma:push` to create or update tables. The checked-in historical migration SQL includes SQLite-specific statements and is not ready for PostgreSQL `prisma migrate deploy` until migration history is rebuilt.
+- The default base path is `/absproxy/3000`; set `BASE_PATH` if the deployment uses another URL prefix.
+- Camera and GPS access require browser permission and a secure context: HTTPS in deployment, or `localhost` during local development.
 
 ## Documentation
 
 - [Database ERD and CRUD matrix](docs/DATABASE_ERD_CRUD.md)
 - [Dynamic QR attendance plan](docs/KE_HOACH_DIEM_DANH_QR_CODE.md)
-
-## Known limitations
-
-This project is a coursework prototype. The items below describe what the current code does **not** yet do, so that nobody relies on behavior that is not implemented. Read this section before any shared or production deployment.
-
-### Security
-
-- **Server-side authorization is incomplete.** Staff pages are protected in the browser by a route guard, but only some API routes verify the caller on the server (student management, staff accounts, audit logs, profile, and attendance adjustment). The dashboard, schedules, equipment, incident, and attendance scan endpoints do not check who is calling them.
-- **The login session is not signed.** The `vlu_user_session` cookie is plain JSON, is readable by browser scripts (`httpOnly` is off), and the server identifies the user from its `username` or `id` fields. `JWT_SECRET` currently protects individual student QR codes only, not staff sessions. Do not expose this build to untrusted networks.
-- **Default secrets and account.** `.env.example` contains example values for `JWT_SECRET` and `QR_JWT_SECRET`, and the seed creates `admin` / `admin`. Replace all of them before sharing the app. The server does not refuse to start when the example values are still in use.
-
-### Attendance integrity
-
-- **No location or network check.** The phone sends its GPS coordinates during mobile check-in, but the server does not enforce them. The `allowedIp` field on lab rooms is not used either. As a result, the "stay inside the lab network" protection described in `docs/KE_HOACH_DIEM_DANH_QR_CODE.md` is a plan, not a feature.
-- **The rotating QR endpoint is public.** `GET /api/qr/session` can be called without signing in, so a valid token can be obtained from anywhere. Token expiry limits how long a photographed code stays usable, but it does not prove that the student is in the lab.
-- **Students are identified by a typed student ID.** Mobile check-in does not verify that the person holds that ID. The one-device-per-student rule relies on an ID stored in the browser (`localStorage`) and can be bypassed by clearing it or using another browser.
-- **QR check-ins are not matched to duty schedules.** Each QR check-in creates a new schedule entry on the first shift in the database and is always recorded as `ON_TIME`. The shift's grace period and the `LATE` status are therefore not applied to QR check-ins. The lab is chosen from the QR's lab code and falls back to a default lab if it is not found, so a check-in can be recorded against the wrong lab.
-
-### Documentation and testing
-
-- **Timing values differ between code and plan.** The code issues QR tokens valid for 30 seconds and refreshes the on-screen code every 20 seconds. The plan document still refers to 15 seconds.
-- **No automated tests.** Behavior has been checked manually only. There are no unit or integration tests for token signing, attendance rules, or API authorization.
-
-### Deployment
-
-- **SQLite is a single local file.** It suits a lab-sized, single-server deployment but is not intended for many concurrent writers or for running several app instances against one database.
-- **Default base path.** The app is served under `/absproxy/3000` unless `BASE_PATH` is changed, because it was built for deployment behind FITLAB's proxy.
-
-### Planned improvements
-
-1. Sign staff sessions with `JWT_SECRET`, set the cookie to `httpOnly`, and require authentication on every staff API route.
-2. Restrict `GET /api/qr/session` to the signed-in lab station and enforce the GPS radius or lab network range in `POST /api/qr/verify`.
-3. Match QR check-ins to the assigned duty schedule so that `LATE` and `EARLY_LEAVE` are calculated.
-4. Align the documented timing values with the code and add tests for `lib/qr-security.ts` and `lib/attendance-rules.ts`.

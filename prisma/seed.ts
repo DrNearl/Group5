@@ -1,6 +1,6 @@
 // Prisma Database Seed Script (an toàn khi chạy lặp lại, không xóa dữ liệu)
 // Trường Đại học Văn Lang - Khoa Công nghệ Thông tin
-// Hệ quản trị cơ sở dữ liệu: SQLite
+// Hệ quản trị cơ sở dữ liệu: PostgreSQL
 
 import { PrismaClient } from "@prisma/client";
 import { randomBytes, scrypt as scryptCallback } from "crypto";
@@ -32,14 +32,14 @@ async function main() {
       username: "admin",
       fullName: "Quản trị viên Hệ thống (Admin)",
       email: "admin@vlu.edu.vn",
-      passwordHash: await hashPassword("admin"),
+      passwordHash: await hashPassword("123456"),
       phone: "0909999999",
       role: "ADMIN",
       isActive: true,
     },
   });
 
-  console.log(`✅ Đã tạo tài khoản quản trị duy nhất: admin / admin (Toàn quyền hệ thống).`);
+  console.log(`✅ Đã tạo tài khoản quản trị duy nhất với mật khẩu đã băm trong cơ sở dữ liệu.`);
 
   // 3. TẠO DANH SÁCH SINH VIÊN TRỰC LAB
   // Sinh viên 1: Nguyễn Thiện Đức

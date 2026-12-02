@@ -8,6 +8,8 @@ import { soundFX } from "@/lib/audio";
 import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
 import { getAssetPath } from "@/lib/asset-path";
+import { getBrowserLocation, getBrowserLocationErrorMessage } from "@/lib/geo-client";
+import { verifyVluLocation } from "@/lib/geo-security";
 import VluLogo from "@/components/VluLogo";
 import {
   Camera,
@@ -240,9 +242,21 @@ function ScanStationContent() {
     setScanSuccessFlash(true);
     setTimeout(() => setScanSuccessFlash(false), 900);
 
-    const snapshot = captureSnapshot();
-
     try {
+      const location = await getBrowserLocation();
+      const locationCheck = verifyVluLocation(
+        location.latitude,
+        location.longitude,
+        location.accuracy,
+        lang === "en" ? "en" : "vi"
+      );
+      if (!locationCheck.isValid) {
+        setErrorMessage(locationCheck.error || "Không thể xác minh vị trí hiện tại.");
+        setSuccessBanner(null);
+        return;
+      }
+
+      const snapshot = captureSnapshot();
       const res = await fetch(getAssetPath("/api/attendance/scan"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -250,6 +264,9 @@ function ScanStationContent() {
           barcode: cleanBarcode,
           scanMethod,
           snapshotBase64: snapshot,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          accuracy: location.accuracy,
         }),
       });
 
@@ -307,7 +324,11 @@ function ScanStationContent() {
       fetchStationData();
     } catch (err: any) {
       if (isSoundEnabled) soundFX.playWarning();
-      setErrorMessage("Không thể kết nối với máy chủ: " + err.message);
+      setErrorMessage(
+        err?.name === "BrowserLocationError"
+          ? getBrowserLocationErrorMessage(err, lang === "en" ? "en" : "vi")
+          : "Không thể kết nối với máy chủ: " + err.message
+      );
       setSuccessBanner(null);
     } finally {
       setIsProcessing(false);
