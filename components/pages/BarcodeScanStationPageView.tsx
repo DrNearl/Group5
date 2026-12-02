@@ -8,6 +8,8 @@ import { soundFX } from "@/lib/audio";
 import { useAuth } from "@/lib/auth-context";
 import { useLanguage } from "@/lib/language-context";
 import { getAssetPath } from "@/lib/asset-path";
+import { BrowserLocationError, getBrowserLocation, getBrowserLocationErrorMessage } from "@/lib/geo-client";
+import { verifyVluLocation } from "@/lib/geo-security";
 import VluLogo from "@/components/VluLogo";
 import {
   Camera,
@@ -244,6 +246,28 @@ function ScanStationContent() {
     const snapshot = captureSnapshot();
 
     try {
+      let location;
+      try {
+        location = await getBrowserLocation();
+      } catch (locationError) {
+        throw new BrowserLocationError(
+          locationError instanceof BrowserLocationError ? locationError.code : "UNKNOWN"
+        );
+      }
+
+      const locationCheck = verifyVluLocation(
+        location.latitude,
+        location.longitude,
+        location.accuracy,
+        lang === "en" ? "en" : "vi"
+      );
+      if (!locationCheck.isValid) {
+        if (isSoundEnabled) soundFX.playWarning();
+        setErrorMessage(locationCheck.error || (lang === "en" ? "Location verification failed." : "Không thể xác minh vị trí."));
+        setSuccessBanner(null);
+        return;
+      }
+
       const res = await fetch(getAssetPath("/api/attendance/scan"), {
         method: "POST",
         headers: {
@@ -254,6 +278,9 @@ function ScanStationContent() {
           barcode: cleanBarcode,
           scanMethod,
           snapshotBase64: snapshot,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          accuracy: location.accuracy,
         }),
       });
 
@@ -312,9 +339,11 @@ function ScanStationContent() {
       fetchStationData();
     } catch (err: any) {
       if (isSoundEnabled) soundFX.playWarning();
-      setErrorMessage(err instanceof Error && err.message === t.scanStation.invalidResponse
-        ? t.scanStation.invalidResponse
-        : t.scanStation.connectionError);
+      setErrorMessage(err instanceof BrowserLocationError
+        ? getBrowserLocationErrorMessage(err, lang === "en" ? "en" : "vi")
+        : err instanceof Error && err.message === t.scanStation.invalidResponse
+          ? t.scanStation.invalidResponse
+          : t.scanStation.connectionError);
       setSuccessBanner(null);
     } finally {
       setIsProcessing(false);

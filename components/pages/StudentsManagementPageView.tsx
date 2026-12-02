@@ -441,9 +441,6 @@ function StudentsManagementContent() {
         headers: {
           "Content-Type": "application/json",
           "Accept-Language": lang,
-          ...(user?.id ? { "x-vlu-user-id": user.id } : {}),
-          ...(user?.email ? { "x-vlu-user-email": user.email } : {}),
-          ...(user?.username ? { "x-vlu-username": user.username } : {}),
         },
         body: JSON.stringify({
           studentCode,

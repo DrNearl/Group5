@@ -33,15 +33,8 @@ export default function StudentQrModal({
   const [busyAction, setBusyAction] = useState<"SEND_EMAIL" | "REISSUE" | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const staffHeaders: Record<string, string> = {
-    ...(userId ? { "x-vlu-user-id": userId } : {}),
-    ...(userEmail ? { "x-vlu-user-email": userEmail } : {}),
-    ...(username ? { "x-vlu-username": username } : {}),
-  };
-
   const authHeaders: Record<string, string> = {
     "Content-Type": "application/json",
-    ...staffHeaders,
   };
 
   const loadQrPreview = async (days: number) => {
@@ -50,7 +43,7 @@ export default function StudentQrModal({
     try {
       const res = await fetch(
         getAssetPath(`/api/students/qr?studentId=${encodeURIComponent(student.id)}&ttlDays=${days}`),
-        { headers: staffHeaders }
+        { cache: "no-store" }
       );
       const data = await res.json();
       if (data.success) {

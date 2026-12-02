@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyQrSessionToken } from "@/lib/qr-security";
+import { verifyVluLocation } from "@/lib/geo-security";
 import {
   classifyOpenSession,
   formatCooldownWait,
@@ -49,7 +50,7 @@ export async function handleQrVerify(req: NextRequest) {
   const localTime = (date: Date) => date.toLocaleTimeString(isEnglish ? "en-US" : "vi-VN");
   try {
     const body = await req.json();
-    const { token, studentCode, clientNote, latitude, longitude, deviceId } = body;
+    const { token, studentCode, clientNote, latitude, longitude, accuracy, deviceId } = body;
 
     if (!token || !studentCode) {
       return NextResponse.json(
@@ -71,10 +72,22 @@ export async function handleQrVerify(req: NextRequest) {
       );
     }
 
+    const locationCheck = verifyVluLocation(latitude, longitude, accuracy, isEnglish ? "en" : "vi");
+    if (!locationCheck.isValid) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: locationCheck.code,
+          message: locationCheck.error,
+          distanceMeters: locationCheck.distanceMeters >= 0 ? locationCheck.distanceMeters : undefined,
+          accuracyMeters: locationCheck.accuracyMeters ?? undefined,
+        },
+        { status: 403 }
+      );
+    }
+
     // 2. Tra cứu sinh viên theo MSSV trong cơ sở dữ liệu
     const cleanStudentCode = studentCode.trim();
-    const { labCode } = verification.payload;
-
     // 3. Tra cứu sinh viên theo MSSV trong cơ sở dữ liệu
     const student = await prisma.student.findFirst({
       where: { studentCode: cleanStudentCode },
@@ -117,24 +130,6 @@ export async function handleQrVerify(req: NextRequest) {
           { status: 403 }
         );
       }
-    }
-
-    // 5. Lấy thông tin phòng Lab
-    let targetLab = await prisma.labRoom.findFirst({
-      where: {
-        OR: [{ labCode }, { labCode: "LAB-CS3-G801" }],
-      },
-    });
-
-    if (!targetLab) {
-      targetLab = await prisma.labRoom.findFirst();
-    }
-
-    if (!targetLab) {
-      return NextResponse.json(
-        { success: false, message: isEnglish ? "No valid Lab room was found." : "Không tìm thấy phòng Lab hợp lệ trên hệ thống!" },
-        { status: 404 }
-      );
     }
 
     // Khung giờ mặc định
@@ -254,7 +249,7 @@ export async function handleQrVerify(req: NextRequest) {
             logId: updatedLog.id,
             studentName: student.fullName,
             studentCode: student.studentCode,
-            labName: targetLab.labName,
+            labName: isEnglish ? "GPS verified" : "Đã xác nhận GPS",
             checkInTime: checkInDate.toISOString(),
             checkOutTime: now.toISOString(),
             totalHours,
@@ -304,7 +299,7 @@ export async function handleQrVerify(req: NextRequest) {
     const newSchedule = await prisma.dutySchedule.create({
       data: {
         studentId: student.id,
-        labId: targetLab.id,
+        labId: null,
         shiftId: defaultShift.id,
         dutyDate: today,
         scheduleStatus: ScheduleStatus.APPROVED,
@@ -338,10 +333,10 @@ export async function handleQrVerify(req: NextRequest) {
         logId: newLog.id,
         studentName: student.fullName,
         studentCode: student.studentCode,
-        labName: targetLab.labName,
+        labName: isEnglish ? "GPS verified" : "Đã xác nhận GPS",
         checkInTime: now.toISOString(),
         checkOutTime: null,
-        durationText: isEnglish ? "Just checked in" : "Vừa mới vào phòng Lab",
+        durationText: isEnglish ? "Just checked in with GPS" : "Vừa check-in bằng GPS",
         scanMethod: "DYNAMIC_QR",
         ...(previousSessionClosed ? { previousSessionClosed } : {}),
       },

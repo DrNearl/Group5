@@ -46,12 +46,18 @@ docker run -d --name fitlab-postgres -e POSTGRES_USER=coder -e POSTGRES_DB=fitla
 Tạo tệp `.env` từ tệp mẫu (chú ý trên máy cá nhân **bỏ dòng `BASE_PATH="/absproxy/3000"`** để chạy ở `http://localhost:3000`):
 ```env
 DATABASE_URL="postgresql://coder@localhost:5432/fitlab_db?schema=public"
-JWT_SECRET="vlu-lab-barcode-secret-key-2026-super-secure"
-QR_JWT_SECRET="vlu-lab-qr-secret-2026-vanlang"
+JWT_SECRET="<a unique random secret of at least 32 characters>"
+QR_JWT_SECRET="<a different unique random secret>"
 NODE_ENV="development"
 BREVO_API_KEY=""
 BREVO_SENDER_EMAIL=""
 ```
+
+Generate each secret locally, for example with Node.js:
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+Use different values for `JWT_SECRET` and `QR_JWT_SECRET`. The example values in `.env.example` are placeholders and must be replaced; staff login rejects the placeholder `JWT_SECRET`.
 
 ### Bước 4: Cài thư viện, khởi tạo bảng CSDL và chạy web
 ```bash
@@ -62,6 +68,12 @@ npm run prisma:seed
 npm run dev
 ```
 Truy cập trình duyệt tại: `http://localhost:3000`
+
+Sau khi cập nhật code GPS, chạy `npm run prisma:push` để cập nhật schema PostgreSQL trước khi điểm danh. Lệnh này giữ các lịch cũ và cho phép lịch điểm danh mới không gắn với phòng lab.
+
+## GPS attendance
+
+Check-in and check-out require browser location access, a reported accuracy of 200 m or better, and a position within 300 m of `10.827687, 106.700021`. Browsers only expose geolocation on HTTPS or localhost. The server validates submitted coordinates but does not store them. Device-reported GPS can be spoofed, so this check alone is not proof against a determined user. Admin manual attendance and forced checkout require a reason and are recorded in the audit log.
 
 ### Chạy lại ở các lần sau
 ```bash
@@ -98,6 +110,7 @@ npm run dev
 ```bash
 npx prisma generate   # Sinh lại Prisma Client sau khi sửa prisma/schema.prisma
 npx prisma db push    # Đồng bộ cấu trúc bảng từ schema.prisma vào PostgreSQL
+npm run prisma:push   # Sinh Prisma Client và cập nhật schema cho GPS
 npm run prisma:seed   # Nạp lại dữ liệu mẫu ban đầu
 npm run build         # Kiểm tra biên dịch production
 ```
